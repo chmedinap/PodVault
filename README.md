@@ -71,6 +71,7 @@ The CLI (`podvault/cli.py`) and the web interface (`podvault/web/`, FastAPI + Ji
 - [ARCHITECTURE.md](ARCHITECTURE.md): how it's built, module by module
 - [ROADMAP.md](ROADMAP.md): every phase and design decision, plus open items
 - [Development guide](https://podvault.dev/docs/development/) on the website
+- [RELEASING.md](RELEASING.md): the release checklist, from tests to Docker Hub and the website
 - `requirements.txt` pins the Docker image's dependencies; regenerate and audit it before a release (command at the top of the file)
 
 ## License
