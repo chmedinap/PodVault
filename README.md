@@ -6,6 +6,8 @@ A powerful Python application for downloading, organizing, and managing podcast 
 
 > [!WARNING]
 > **PodVault is meant for your local or home network, not the public internet.** It hasn't been through any security audit or penetration testing, so don't expose it directly to the internet (port forwarding, a public server, etc.). The optional login is there to keep other people on your network out, not to make PodVault safe to publish. If you need to reach it from outside, use a VPN such as WireGuard or Tailscale instead.
+>
+> With or without the login, PodVault refuses form submissions that come from other websites, can't be embedded in another site's page, and refuses feed URLs on local/private addresses unless `PODVAULT_ALLOW_PRIVATE_FEEDS=true`.
 
 ## Features
 
@@ -435,6 +437,7 @@ Defaults live in `podvault/config.py`. The deployment-relevant ones can be overr
 | `PODVAULT_BACKUP_INTERVAL_HOURS` | `24` | Minimum time between automatic backups |
 | `PODVAULT_BASE_URL` | *(unset — taken from each request)* | Public address used in [your own podcast feeds](#your-own-podcast-feeds), e.g. behind a reverse proxy |
 | `PODVAULT_FEED_TOKEN` | *(derived from the password)* | Fixed access token for feed URLs when the login is on |
+| `PODVAULT_ALLOW_PRIVATE_FEEDS` | `false` | Accept feed URLs on `localhost` or private/local addresses (e.g. a feed served from your NAS). Off by default so a form submit can't make PodVault probe your network |
 
 Other settings (retries, RSS cache size, filename length) are plain constants in `config.py`:
 

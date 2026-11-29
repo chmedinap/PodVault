@@ -5,11 +5,15 @@ This module provides validation functions for URLs, podcast names, and file path
 to prevent errors and security issues.
 """
 
+import ipaddress
 import re
+import socket
 import os
 from urllib.parse import urlparse
 from pathlib import Path
 from typing import Tuple, Optional
+
+from podvault import config
 
 
 # Validation constants
@@ -56,6 +60,10 @@ def validate_feed_url(url: str) -> Tuple[bool, Optional[str]]:
     # Check for basic URL format
     if not url.strip():
         return False, "URL cannot be whitespace only"
+
+    # URLs are written one per line to feeds.txt: a line break or control character would add stray lines
+    if any(ord(c) < 32 or ord(c) == 127 for c in url.strip()):
+        return False, "URL contains line breaks or control characters"
     
     # Parse URL
     try:
@@ -77,8 +85,33 @@ def validate_feed_url(url: str) -> Tuple[bool, Optional[str]]:
     # Check for suspicious patterns (basic security check)
     if '..' in parsed.path or '//' in parsed.path:
         return False, "URL contains suspicious path patterns"
-    
+
+    if not config.ALLOW_PRIVATE_FEEDS and _is_internal_host(parsed.hostname or ''):
+        return False, ("URL points at a local or private network address; "
+                       "set PODVAULT_ALLOW_PRIVATE_FEEDS=true to allow feeds on your own network")
+
     return True, None
+
+
+def _is_internal_host(host: str) -> bool:
+    """
+    Whether `host` is localhost or a loopback/private/link-local/reserved IP.
+    shortcut: literal hosts only — a DNS name that resolves to an internal IP,
+    or a redirect to one, still gets through; resolve and pin the IP if that matters.
+    """
+    host = host.lower().rstrip('.')
+    if host == 'localhost' or host.endswith('.localhost'):
+        return True
+    try:
+        # inet_aton also reads the forms getaddrinfo accepts: "2130706433", "0x7f.1", "0177.0.0.1"
+        address = ipaddress.ip_address(socket.inet_aton(host))
+    except OSError:
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            return False  # a DNS name
+    return (address.is_private or address.is_loopback or address.is_link_local
+            or address.is_reserved or address.is_multicast or address.is_unspecified)
 
 
 def validate_podcast_name(name: str) -> Tuple[bool, Optional[str]]:

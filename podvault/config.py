@@ -46,6 +46,10 @@ BACKUP_INTERVAL_HOURS = _env_float('PODVAULT_BACKUP_INTERVAL_HOURS', 24)  # min 
 WEB_USERNAME = os.environ.get('PODVAULT_USERNAME')
 WEB_PASSWORD = os.environ.get('PODVAULT_PASSWORD')
 
+# Feed URLs pointing at loopback/private/link-local addresses are refused (SSRF: a
+# form submit must not make PodVault probe your network). Turn on for a feed on your NAS.
+ALLOW_PRIVATE_FEEDS = _env_bool('PODVAULT_ALLOW_PRIVATE_FEEDS', False)
+
 # PodVault's own podcast feeds (Fase 24 — see services/local_feed.py)
 # Public address podcast apps should use, e.g. "https://podvault.example.com"
 # (needed behind a reverse proxy; unset = derived from each request).

@@ -13,3 +13,4 @@ services:
     #   PODVAULT_USERNAME: admin
     #   PODVAULT_PASSWORD: change-me
     #   PODVAULT_BACKUP_KEEP: "7"
+    #   PODVAULT_ALLOW_PRIVATE_FEEDS: "true"  # only if a feed lives on your own network (NAS, localhost)

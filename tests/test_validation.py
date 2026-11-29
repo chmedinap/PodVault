@@ -63,3 +63,13 @@ def test_validate_and_quote_table_name_rejects_uppercase_and_dashes():
 def test_validate_and_quote_table_name_rejects_empty():
     with pytest.raises(ValueError):
         validate_and_quote_table_name('')
+
+
+@pytest.mark.parametrize('url', ['https://a.com/x\n#c', 'https://a.com/x\r\nfoo', 'https://a.com/x\x00', 'https://a.com/\tx'])
+def test_feed_url_with_line_breaks_or_control_chars_is_rejected(url):
+    # These would be written verbatim into feeds.txt, one URL per line
+    assert validate_feed_url(url)[0] is False
+
+
+def test_feed_url_surrounding_whitespace_is_still_accepted():
+    assert validate_feed_url('  https://a.com/feed.xml\n')[0] is True
