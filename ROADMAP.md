@@ -518,6 +518,41 @@ Added at the user's request: three features aimed specifically at the app's role
 
 ---
 
+## Phase 27 — Review fixes and browser hardening ✅ IMPLEMENTED
+
+**Fixes from the 1.3.2/1.3.3 review.**
+- Episode cover art kept only the part of the name before its first dot (`Ep. 5 - x` → `Ep.jpg`): covers of episodes sharing a folder could overwrite each other, and the layout migration left them behind. Now the extension is appended.
+- `python_requires` raised to 3.8 (`Path.unlink(missing_ok=True)`).
+- **Re-point a podcast to a new feed URL** (podcast page → *Source feed* → *Change*, `services.repoint_feed`): for publishers that move their feed. Fetches the new feed first (a dead or empty one changes nothing), swaps the URL in `summary` and in `feeds.txt` (also an Apple link that resolves to the old feed), then syncs into the same podcast instead of creating `<title>_2`.
+- "Re-download all corrupt" is one job per podcast with the usual delay between episodes (`services.redownload_episodes`), instead of one job per episode.
+
+**Hardening.**
+- `validate_feed_url` refuses line breaks/control characters (they were written verbatim into `feeds.txt`) and, unless `PODVAULT_ALLOW_PRIVATE_FEEDS=true`, `localhost` and loopback/private/link-local/reserved IPs, including forms like `2130706433` (SSRF). Literal hosts only: DNS names and redirects aren't checked.
+- New `web/security.py` middleware, active with or without the login: refuses non-GET requests a browser marks as cross-site (`Sec-Fetch-Site`, or `Origin` on older browsers) with 403, and adds `X-Frame-Options: DENY` and `X-Content-Type-Options: nosniff` to every response.
+- `requirements.txt` pins the exact versions the Docker image installs (Python 3.11); the Dockerfile installs from it, then the app with `--no-deps`. Checked with `pip-audit`: no known vulnerabilities. Re-run it before each release (command at the top of the file).
+
+**Tests:** 317 (was 286), also run on Python 3.11 with the pinned versions. Version 1.4.0.
+
+**Risk:** medium-low. Anyone with a feed on a private IP or `localhost` must set `PODVAULT_ALLOW_PRIVATE_FEEDS=true` after updating, or that feed is skipped on sync (the error says so). A script that POSTs while sending a foreign `Origin` header is refused.
+
+---
+
+## Pending: definitive CSRF/login fix
+
+Phase 27's cross-site check is a stopgap. It stops ordinary CSRF from a web page you visit, but it is a header check, not a proof that the request came from PodVault's own pages:
+
+- **DNS rebinding gets around it.** An attacker's domain can re-resolve to your PodVault's LAN address; the browser then treats the attacker's page as same-origin, so `Sec-Fetch-Site` says `same-origin`. Without the login nothing else stands in the way.
+- Browsers that send neither `Sec-Fetch-Site` nor `Origin` are treated like curl and let through.
+- The login, which is the real protection (SameSite=Lax cookie), is off by default.
+
+Options to evaluate, roughly in order of value:
+1. **Allowed hosts** (`PODVAULT_ALLOWED_HOSTS`, defaulting to the addresses PodVault is served on): reject requests whose `Host` isn't on the list. This alone defeats DNS rebinding.
+2. **CSRF tokens**: a per-session token in every form, checked on every POST. Needs a session even without the login (an anonymous signed cookie).
+3. **Login on by default**: a first-run setup page that creates the user, instead of opt-in env vars. The biggest change for existing installs; needs a migration path for Docker users.
+4. Resolve and pin feed hostnames before fetching (closes the SSRF gap above for DNS names and redirects).
+
+---
+
 ## Current status
 
-**Phases 0-26 complete.** Everything planned is implemented: the original web interface + Docker (0-6), configurable naming/scheduling/playback (7-9), the full visual redesign (10-18), the vault-specific features (19-21), job control + true single-episode download + archive-health surfacing (22), hardening (23: web login, non-MP3 audio, database backups), OPML + PodVault's own podcast feeds (24), a proper login page with sign-out (25), and date-ordering/display fixes plus the MIT license (26). It's tested (261 automated tests: 98 before the redesign, 132 after it, 153 with the vault features, 181 with Phase 22, 213 with Phase 23, 231 with Phase 24, 261 with Phase 25, now 271 with Phase 26) and documented here and in `ARCHITECTURE.md`/`README.md`. There's no pending next step from this roadmap; any new work needs a new phase.
+**Phases 0-27 complete.** Everything planned is implemented: the original web interface + Docker (0-6), configurable naming/scheduling/playback (7-9), the full visual redesign (10-18), the vault-specific features (19-21), job control + true single-episode download + archive-health surfacing (22), hardening (23: web login, non-MP3 audio, database backups), OPML + PodVault's own podcast feeds (24), a proper login page with sign-out (25), and date-ordering/display fixes plus the MIT license (26). It's tested (317 automated tests: 98 before the redesign, 132 after it, 153 with the vault features, 181 with Phase 22, 213 with Phase 23, 231 with Phase 24, 261 with Phase 25, 271 with Phase 26, now 317 with Phase 27) and documented here and in `ARCHITECTURE.md`/`README.md`. Open item: [Pending: definitive CSRF/login fix](#pending-definitive-csrflogin-fix). Any other new work needs a new phase.

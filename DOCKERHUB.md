@@ -124,6 +124,7 @@ The image has a built-in `HEALTHCHECK` on `/healthz`, which needs no login.
 ## Tags
 
 - `latest`: the most recent release
+- `1.4.0`: re-point a podcast to a new feed URL when the publisher moves it; cross-site form posts refused and no framing (with or without login); feed URLs on local/private addresses refused unless `PODVAULT_ALLOW_PRIVATE_FEEDS=true`; pinned, audited dependencies; full cover-art names
 - `1.3.3`: a podcast split in two by a title change before 1.3.2 always keeps syncing into the original one
 - `1.3.2`: reliability fixes: interrupted downloads are retried and never saved as finished, Re-download really fetches again (also for corrupt files), a feed keeps its podcast when it changes its title, failed jobs show as failed, safer layout migration
 - `1.3.1`: fixes: newest-first episode order (Download latest now really gets the latest), readable episode descriptions, full dates, podcast names on Schedule
