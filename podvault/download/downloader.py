@@ -143,7 +143,8 @@ def _download_image(image_url: str, image_path: Path) -> bool:
         
         # Update path with correct extension
         if not str(image_path).lower().endswith(('.jpg', '.jpeg', '.png', '.gif', '.webp')):
-            image_path = image_path.with_suffix(ext)
+            # Append, not with_suffix: a title like "Ep. 5 - x" would be cut at its first dot
+            image_path = image_path.with_name(image_path.name + ext)
         
         # Save the image
         with open(image_path, 'wb') as f:

@@ -35,7 +35,7 @@ setup(
             'httpx',  # required by fastapi.testclient.TestClient
         ],
     },
-    python_requires='>=3.7',
+    python_requires='>=3.8',
     entry_points={
         'console_scripts': [
             'podvault=podvault.cli:main',

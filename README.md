@@ -32,7 +32,7 @@ A powerful Python application for downloading, organizing, and managing podcast 
 
 ### Prerequisites
 
-- Python 3.7 or higher
+- Python 3.8 or higher
 - pip (Python package manager)
 
 ### Install Dependencies
