@@ -15,35 +15,35 @@
 
   <form method="post" action="/settings" id="settings-form">{{ csrf_field() }}
     <div style="margin:14px 0 12px 0;">
-      <label class="muted" style="display:block; margin-bottom:6px; font-size:11.5px; font-weight:500;">Folder</label>
+      <label class="muted" style="display:block; margin-bottom:6px; font-size:12px; font-weight:500;">Folder</label>
       <input type="text" name="folder_template" id="folder_template" class="mono" style="width:100%;" value="{{ folder_template }}">
     </div>
     <div style="margin-bottom:14px;">
-      <label class="muted" style="display:block; margin-bottom:6px; font-size:11.5px; font-weight:500;">Filename</label>
+      <label class="muted" style="display:block; margin-bottom:6px; font-size:12px; font-weight:500;">Filename</label>
       <input type="text" name="filename_template" id="filename_template" class="mono" style="width:100%;" value="{{ filename_template }}">
     </div>
 
     <div class="row" style="margin-bottom:14px; gap:6px;">
-      <span class="muted" style="font-size:11.5px; margin-right:2px;">Insert:</span>
+      <span class="muted" style="font-size:12px; margin-right:2px;">Insert:</span>
       {% for v in variables %}
-      <span class="mono insert-token" data-token="{{ '{' + v + '}' }}"
-            style="font-size:11.5px; color:#c9ced6; background:var(--code-bg); border:1px solid var(--border-strong); border-radius:6px; padding:4px 8px; cursor:pointer;">{{ '{' + v + '}' }}</span>
+      <button type="button" class="mono insert-token" data-token="{{ '{' + v + '}' }}" aria-label="Insert {{ '{' + v + '}' }} into the folder template"
+            style="font-size:12px; font-weight:400; color:#c9ced6; background:var(--code-bg); border:1px solid var(--border-strong); border-radius:6px; padding:4px 8px;">{{ '{' + v + '}' }}</button>
       {% endfor %}
     </div>
 
     <div style="background:var(--input-bg); border:1px solid var(--border-strong); border-radius:10px; padding:14px; margin-bottom:14px;">
       <div class="row" style="gap:8px; margin-bottom:9px;">
-        <span style="font-size:11px; letter-spacing:0.07em; text-transform:uppercase; color:var(--dim); font-weight:600;">Live preview</span>
-        <span style="font-size:11.5px; color:var(--faint);">episode 7 · season 2 · 2024-03-07</span>
+        <span style="font-size:12px; letter-spacing:0.07em; text-transform:uppercase; color:var(--dim); font-weight:600;">Live preview</span>
+        <span style="font-size:12px; color:var(--faint);">episode 7 · season 2 · 2024-03-07</span>
       </div>
       <div id="preview-box" class="mono">
         {% if preview.error %}
           <p style="color:var(--err); margin:0;">{{ preview.error }}</p>
         {% else %}
           <p class="muted" style="margin:0.2rem 0;">folder</p>
-          <p style="margin:0 0 0.6rem 0; word-break:break-all;" id="preview-folder">downloads/{{ preview.folder_path }}/</p>
+          <p style="margin:0 0 0.6rem 0; overflow-wrap:anywhere;" id="preview-folder">downloads/{{ preview.folder_path }}/</p>
           <p class="muted" style="margin:0.2rem 0;">file</p>
-          <p style="margin:0; word-break:break-all;" id="preview-filename">{{ preview.filename }}.mp3</p>
+          <p style="margin:0; overflow-wrap:anywhere;" id="preview-filename">{{ preview.filename }}.mp3</p>
         {% endif %}
       </div>
     </div>
@@ -68,6 +68,7 @@
   <p class="muted" style="font-size:12.5px; margin:0;">
     Off. Set <code>PODVAULT_NTFY_URL</code> (a ntfy topic, e.g. <code>https://ntfy.sh/your-random-topic</code>)
     and/or <code>PODVAULT_WEBHOOK_URL</code> to be told about new downloads, failures, moved feeds, corrupt files and low disk space.
+    <a href="https://podvault.dev/docs/configuration/" target="_blank" rel="noopener">How to set them</a>
   </p>
   {% endif %}
 </div>
@@ -78,8 +79,9 @@
     <tbody>
       {% for e in env_rows %}
       <tr>
-        <td class="mono muted">{{ e.k }}</td>
-        <td class="mono ellipsis" style="max-width:none; text-align:right;" title="{{ e.v }}">{{ e.v }}</td>
+        <td class="mono muted" style="overflow-wrap:anywhere;">{{ e.k }}</td>
+        {# max-width:0 lets the cell shrink and ellipsize instead of widening the page #}
+        <td class="mono ellipsis" style="max-width:0; width:50%; text-align:right;" title="{{ e.v }}">{{ e.v }}</td>
       </tr>
       {% endfor %}
     </tbody>
@@ -110,9 +112,9 @@ async function updatePreview() {
     } else {
       previewBox.innerHTML = `
         <p class="muted" style="margin:0.2rem 0;">folder</p>
-        <p style="margin:0 0 0.6rem 0; word-break:break-all;">downloads/${data.folder_path}/</p>
+        <p style="margin:0 0 0.6rem 0; overflow-wrap:anywhere;">downloads/${data.folder_path}/</p>
         <p class="muted" style="margin:0.2rem 0;">file</p>
-        <p style="margin:0; word-break:break-all;">${data.filename}.mp3</p>
+        <p style="margin:0; overflow-wrap:anywhere;">${data.filename}.mp3</p>
       `;
     }
   } catch (e) {

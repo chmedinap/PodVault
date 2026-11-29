@@ -28,6 +28,7 @@ from podvault.services.results import (
     PlaybackInfo,
     PodcastVerifyResult,
     ProcessFeedsResult,
+    RemovePodcastResult,
     RenameResult,
     ScheduleInfo,
     ScheduleResult,
@@ -35,7 +36,7 @@ from podvault.services.results import (
     StatusResult,
     VerifyResult,
 )
-from podvault.services.feeds import add_feed, find_podcasts, process_feeds_file, process_single_feed, repoint_feed
+from podvault.services.feeds import add_feed, find_podcasts, process_feeds_file, process_single_feed, remove_podcast, repoint_feed
 from podvault.services.podcasts import get_podcast_info, get_status, list_podcasts
 from podvault.services.downloads import download_all, download_episode, download_last, preview_pending, redownload_episodes
 from podvault.services.migration import migrate_layout
@@ -72,6 +73,7 @@ __all__ = [
     'PodcastVerifyResult',
     'OpmlImportResult',
     'ProcessFeedsResult',
+    'RemovePodcastResult',
     'RenameResult',
     'ScheduleInfo',
     'ScheduleResult',
@@ -80,6 +82,7 @@ __all__ = [
     'VerifyResult',
     'add_feed',
     'find_podcasts',
+    'remove_podcast',
     'repoint_feed',
     'process_feeds_file',
     'process_single_feed',

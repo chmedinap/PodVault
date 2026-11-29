@@ -15,7 +15,7 @@
 
   <div style="flex:1; min-width:280px; display:flex; flex-direction:column; gap:12px;">
     <div>
-      <div class="mono" style="font-size:11.5px; color:var(--dim);">{{ podcast_name }}</div>
+      <div class="mono" style="font-size:12px; color:var(--dim);">{{ podcast_name }}</div>
       <div style="font-size:28px; font-weight:700; letter-spacing:-0.02em;">{{ podcast_info.display_name if podcast_info else podcast_name }}</div>
     </div>
     <div class="row" style="gap:18px; font-size:12.5px; color:var(--muted);">
@@ -27,7 +27,7 @@
     </div>
     <div class="row">
       {% if pending_count %}
-      <button type="button" onclick="pfOpenDownloadConfirm()">↓ Download all pending</button>
+      <button type="button" data-open-dialog="download-confirm">↓ Download all pending</button>
       {% else %}
       <button type="button" disabled>↓ Download all pending</button>
       {% endif %}
@@ -37,12 +37,13 @@
       <form method="post" action="/podcasts/{{ podcast_name }}/verify" class="inline">{{ csrf_field() }}
         <button type="submit" class="secondary">Verify files</button>
       </form>
-      <a href="/podcasts/{{ podcast_name }}/export" class="secondary" style="text-decoration:none;">Export</a>
+      <a href="/podcasts/{{ podcast_name }}/export" class="secondary">Export</a>
+      <button type="button" class="danger" data-open-dialog="remove-confirm">Remove…</button>
     </div>
     <div style="font-size:12px;">
       <label for="own-feed-url" class="muted">PodVault feed — subscribe in any podcast app to listen to the downloaded episodes:</label>
       <div class="row" style="gap:6px; margin-top:4px; flex-wrap:nowrap;">
-        <input id="own-feed-url" class="mono" type="text" readonly value="{{ own_feed_url }}" onclick="this.select()" style="flex:1; min-width:0; font-size:11.5px;">
+        <input id="own-feed-url" class="mono" type="text" readonly value="{{ own_feed_url }}" onclick="this.select()" style="flex:1; min-width:0; font-size:12px;">
         <button type="button" class="secondary btn-sm" aria-label="Copy feed URL"
                 onclick="var i=document.getElementById('own-feed-url'); i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).then(function(){ this.textContent='Copied'; }.bind(this), function(){ document.execCommand('copy'); });">Copy</button>
       </div>
@@ -51,13 +52,13 @@
       <label for="source-feed-url" class="muted">Source feed — if the publisher moved it, paste the new URL to keep this podcast's history and downloads:</label>
       <div class="row" style="gap:6px; margin-top:4px; flex-wrap:nowrap;">
         <input id="source-feed-url" class="mono" type="url" name="feed_url" required
-               value="{{ podcast_info.rss_feed_url if podcast_info and podcast_info.rss_feed_url else '' }}" style="flex:1; min-width:0; font-size:11.5px;">
+               value="{{ podcast_info.rss_feed_url if podcast_info and podcast_info.rss_feed_url else '' }}" style="flex:1; min-width:0; font-size:12px;">
         <button type="submit" class="secondary btn-sm">Change</button>
       </div>
     </form>
   </div>
 
-  <div class="card" style="width:262px; flex-shrink:0; margin-bottom:0;">
+  <div class="card podcast-side-card" style="width:262px; flex-shrink:0; margin-bottom:0;">
     <div style="font-size:12.5px; font-weight:600; margin-bottom:10px;">Auto-refresh</div>
     <form method="post" action="/podcasts/{{ podcast_name }}/schedule">{{ csrf_field() }}
       <label class="row" style="gap:8px; margin-bottom:12px; cursor:pointer;">
@@ -77,7 +78,7 @@
       </div>
       <button type="submit" class="secondary btn-sm" style="width:100%; justify-content:center;">Save</button>
     </form>
-    <div class="muted mono" style="font-size:11px; margin-top:10px; border-top:1px solid var(--border); padding-top:9px;">
+    <div class="muted mono" style="font-size:12px; margin-top:10px; border-top:1px solid var(--border); padding-top:9px;">
       last check · {{ schedule_last_checked }}
     </div>
   </div>
@@ -94,17 +95,17 @@
 
 <div>
 {% for ep in episodes %}
-  <div class="ep-row" style="display:grid; grid-template-columns:38px 84px minmax(0,1fr) 96px 64px; gap:14px; align-items:center; padding:11px 6px; border-bottom:1px solid var(--border);">
-    <div>
+  <div class="ep-row">
+    <div class="ep-play">
       {% if ep.status == 'downloaded' %}
       <button type="button" class="secondary play-button" style="width:32px; height:32px; padding:0; border-radius:99px; justify-content:center;"
               data-podcast="{{ podcast_name }}" data-episode="{{ ep.episode_id }}"
               data-title="{{ ep.custom_title or ep.title }}" aria-label="Play {{ ep.custom_title or ep.title }}">▶</button>
       {% endif %}
     </div>
-    <div class="mono muted" style="font-size:12px;">{{ '#' ~ ep.episode_number if ep.episode_number else (ep.published | published_date if ep.published else '—') }}</div>
+    <div class="ep-date mono muted" style="font-size:12px;">{{ '#' ~ (ep.episode_number|episode_number) if ep.episode_number else (ep.published | published_date if ep.published else '—') }}</div>
 
-    <div class="ep-row-title" style="min-width:0;">
+    <div class="ep-title ep-row-title">
       <a href="/podcasts/{{ podcast_name }}/episodes/{{ ep.episode_id }}" style="min-width:0; color:inherit; display:block;">
         <div class="row" style="gap:8px; align-items:baseline;">
           <div class="ellipsis" style="font-size:13.5px; font-weight:500; max-width:none;">{{ ep.custom_title or ep.title }}</div>
@@ -121,40 +122,64 @@
       </form>
     </div>
 
-    <div>
+    <div class="ep-status">
       {% if ep.status == 'downloaded' %}<span class="chip chip-ok"><span class="chip-dot"></span>downloaded</span>
       {% elif ep.status == 'missing' %}<span class="chip chip-warn"><span class="chip-dot"></span>missing</span>
       {% else %}<span class="chip chip-dim"><span class="chip-dot"></span>pending</span>{% endif %}
     </div>
 
-    <div class="row" style="gap:6px; justify-content:flex-end;">
+    <div class="ep-actions">
       <button type="button" class="secondary ep-row-rename-toggle" style="padding:5px 8px; font-size:13px;"
               aria-label="Rename {{ ep.custom_title or ep.title }}" title="Rename">✎</button>
+      {% if ep.status != 'downloaded' %}
+      {# Archived episodes are only replaced from their own page, behind a confirm #}
       <form method="post" action="/podcasts/{{ podcast_name }}/episodes/{{ ep.episode_id }}/redownload" class="inline">{{ csrf_field() }}
         <input type="hidden" name="return_to" value="/podcasts/{{ podcast_name }}?page={{ page }}&ep_filter={{ active_ep_filter }}">
         <button type="submit" class="secondary" style="padding:5px 8px; font-size:13px;"
-                aria-label="{{ 'Re-download this episode' if ep.status == 'downloaded' else 'Download this episode' }}"
-                title="{{ 'Re-download this episode' if ep.status == 'downloaded' else 'Download this episode' }}">↓</button>
+                aria-label="Download {{ ep.custom_title or ep.title }}" title="Download this episode">↓</button>
       </form>
+      {% endif %}
     </div>
   </div>
 {% endfor %}
 </div>
 
-<div id="download-confirm-backdrop" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:40; align-items:center; justify-content:center;">
-  <div class="card" style="width:360px; margin-bottom:0;">
-    <div style="font-size:15px; font-weight:600; margin-bottom:10px;">Download {{ pending_count }} pending episode{{ 's' if pending_count != 1 }}?</div>
-    <div class="muted" style="font-size:12.5px; margin-bottom:16px;">
-      ~{{ estimated_size or 'unknown size' }} · ~{{ estimated_time or 'unknown time' }} estimated · saved under <span class="mono">{{ podcast_name }}</span>
-    </div>
-    <div class="row" style="justify-content:flex-end; gap:8px;">
-      <button type="button" class="secondary" onclick="pfCloseDownloadConfirm()">Cancel</button>
-      <form method="post" action="/podcasts/{{ podcast_name }}/download" class="inline">{{ csrf_field() }}
-        <button type="submit">Download all</button>
-      </form>
-    </div>
+{% set display_name = podcast_info.display_name if podcast_info else podcast_name %}
+<dialog id="download-confirm" class="confirm" aria-labelledby="download-confirm-title">
+  <p id="download-confirm-title" class="confirm-title">Download {{ pending_count }} pending episode{{ 's' if pending_count != 1 }}?</p>
+  <p class="confirm-body">
+    {% if estimated_size %}About {{ estimated_size }} of audio{% else %}Size unknown until the first episodes arrive{% endif %},
+    roughly {{ estimated_time or 'an unknown time' }} to download. They're saved under <span class="mono">{{ podcast_name }}</span>;
+    you can pause or cancel from the Queue.
+  </p>
+  <div class="confirm-actions">
+    <button type="button" class="secondary" data-close-dialog autofocus>Cancel</button>
+    <form method="post" action="/podcasts/{{ podcast_name }}/download" class="inline">{{ csrf_field() }}
+      <button type="submit">Download all</button>
+    </form>
   </div>
-</div>
+</dialog>
+
+<dialog id="remove-confirm" class="confirm" aria-labelledby="remove-confirm-title">
+  <p id="remove-confirm-title" class="confirm-title">Remove {{ display_name }} from your library?</p>
+  <p class="confirm-body">
+    PodVault stops syncing it and forgets its {{ total_episodes }} episodes, schedule and feed address; its PodVault feed stops working.
+    {% set downloaded = podcast_info.downloaded_episodes if podcast_info and podcast_info.downloaded_episodes else 0 %}
+    {% if downloaded %}Its {{ downloaded }} downloaded episode{{ 's' if downloaded != 1 }} ({{ podcast_info.total_size_bytes|filesize }}) stay on disk unless you tick the box.{% endif %}
+  </p>
+  <form method="post" action="/podcasts/{{ podcast_name }}/remove">{{ csrf_field() }}
+    {% if downloaded %}
+    <label class="row" style="gap:8px; margin-bottom:16px; cursor:pointer; font-size:13px;">
+      <input type="checkbox" name="delete_files" value="true">
+      Also delete the downloaded files
+    </label>
+    {% endif %}
+    <div class="confirm-actions">
+      <button type="button" class="secondary" data-close-dialog autofocus>Cancel</button>
+      <button type="submit" class="danger">Remove podcast</button>
+    </div>
+  </form>
+</dialog>
 
 <script>
 window.PF_EPISODE_LIST = [
@@ -163,13 +188,6 @@ window.PF_EPISODE_LIST = [
   { id: {{ ep.episode_id|tojson }}, title: {{ (ep.custom_title or ep.title)|tojson }} }{{ "," if not loop.last }}
 {% endfor %}
 ];
-
-function pfOpenDownloadConfirm() {
-  document.getElementById('download-confirm-backdrop').style.display = 'flex';
-}
-function pfCloseDownloadConfirm() {
-  document.getElementById('download-confirm-backdrop').style.display = 'none';
-}
 
 document.addEventListener('click', function (event) {
   const toggle = event.target.closest('.ep-row-rename-toggle');

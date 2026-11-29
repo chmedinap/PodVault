@@ -212,7 +212,7 @@ def add_podcast(feed_url: str = Form(...)):
     if not feed_url:
         return _redirect_with_message("/", "The URL cannot be empty", ok=False)
 
-    job_id = get_job_runner().submit("add_feed", services.add_feed, feed_url)
+    job_id = get_job_runner().submit("add_feed", services.add_feed, feed_url, refuse_same_title=True)
     return _redirect_with_message("/", "Adding podcast…", ok=True, job_id=job_id)
 
 
@@ -293,6 +293,17 @@ def podcast_detail(
     })
 
 
+@router.post("/podcasts/{name}/remove")
+def remove_podcast(name: str, delete_files: bool = Form(False)):
+    """Take a podcast out of the library (asked for in a confirm dialog on its page); files stay unless `delete_files`."""
+    result = services.remove_podcast(name, delete_files=delete_files)
+    if result.error:
+        return _redirect_with_message(f"/podcasts/{name}", result.error, ok=False)
+    detail = (f"{result.files_deleted} file(s) deleted, {format_size(result.bytes_freed)} freed"
+              if delete_files else "its downloaded files were kept on disk")
+    return _redirect_with_message("/", f"Removed {name} from your library; {detail}.", ok=True)
+
+
 @router.post("/podcasts/{name}/schedule")
 def update_schedule(
     name: str, interval_hours: str = Form(...), auto_download: bool = Form(False),
@@ -327,10 +338,11 @@ def search_page(request: Request, q: Optional[str] = None):
     query = (q or '').strip()
     return templates.TemplateResponse(request, "search.html", {
         "query": query,
+        "display_names": {p.name: p.display_name for p in podcasts.podcasts} if podcasts.success else {},
         "podcasts": _filter_podcasts(podcasts.podcasts, 'All', query) if query and podcasts.success else [],
         "result": services.search_episodes(query),
         "min_length": SEARCH_MIN_LENGTH,
-        "active_nav": "library",
+        "active_nav": "search",
     })
 
 
@@ -451,6 +463,7 @@ def queue_page(request: Request):
             'up_next': up_next_rows,
             'up_next_total_size': format_size(avg_size * len(up_next)) if avg_size else '—',
             'is_paused': get_job_runner().is_paused(job['id']),
+            'cover_url': podcast_info.podcast_image_url if podcast_info else None,
         })
 
     today = datetime.now(timezone.utc).date().isoformat()
@@ -648,6 +661,7 @@ def episode_detail(request: Request, name: str, episode_id: str, msg: Optional[s
     extras = saved_extras(Path(detail.saved_path)) if detail.saved_path else []
     return templates.TemplateResponse(request, "episode_detail.html", {
         "podcast_name": name,
+        "podcast_info": services.get_podcast_info(name),
         "episode": detail,
         "extras": extras,
         "id3_status_label": id3_status_label,
@@ -658,7 +672,9 @@ def episode_detail(request: Request, name: str, episode_id: str, msg: Optional[s
 
 
 @router.post("/podcasts/{name}/episodes/{episode_id}/redownload")
-def redownload_episode(name: str, episode_id: str, return_to: Optional[str] = Form(None)):
+def redownload_episode(
+    name: str, episode_id: str, return_to: Optional[str] = Form(None), replace: bool = Form(False),
+):
     """
     Fetches THIS episode only (Fase 22) — a true single-episode download via
     `services.download_episode`, replacing the old approach of marking the
@@ -670,6 +686,14 @@ def redownload_episode(name: str, episode_id: str, return_to: Optional[str] = Fo
     detail = services.get_episode(name, episode_id)
     if detail.error:
         return _redirect_with_message(target, detail.error, ok=False)
+    # A good archived copy is only replaced on purpose: the feed's current file may differ (new ads, a cut).
+    # Missing or corrupt files are fetched straight away.
+    if detail.status == 'downloaded' and detail.checksum_status != 'corrupt' and not replace:
+        episode_page = f"/podcasts/{name}/episodes/{episode_id}"
+        return _redirect_with_message(
+            target, "This episode is already archived. Re-download it from its page to replace your copy.",
+            ok=False, action_label="Open episode", action_url=episode_page,
+        )
 
     job_id = get_job_runner().submit(
         "download_episode", services.download_episode, name, episode_id,

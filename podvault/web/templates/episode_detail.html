@@ -1,22 +1,26 @@
 {% extends "base.html" %}
 {% block title %}{{ episode.display_title }} - PodVault{% endblock %}
 {% block topbar_title %}Episode{% endblock %}
-{% block topbar_subtitle %}{{ podcast_name }}{% endblock %}
+{% set podcast_label = podcast_info.display_name if podcast_info and podcast_info.display_name else podcast_name %}
+{% block topbar_subtitle %}{{ podcast_label }}{% endblock %}
 {% block content %}
 
-<a href="/podcasts/{{ podcast_name }}" class="muted" style="display:inline-block; margin-bottom:22px;">&larr; {{ podcast_name }}</a>
+<a href="/podcasts/{{ podcast_name }}" class="muted" style="display:inline-block; margin-bottom:22px;">&larr; {{ podcast_label }}</a>
 
 <div class="row" style="align-items:flex-start; gap:22px; flex-wrap:wrap; margin-bottom:22px;">
   <div class="cover-placeholder" style="width:148px; height:148px; flex-shrink:0; position:relative; overflow:hidden; background:{{ cover_gradient(podcast_name) }};">
+    {% if podcast_info and podcast_info.podcast_image_url %}
+    <img src="{{ podcast_info.podcast_image_url }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none';">
+    {% endif %}
     {% if episode.status == 'downloaded' %}
     <img src="/podcasts/{{ podcast_name }}/episodes/{{ episode.episode_id }}/cover" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none';">
-    {% else %}
+    {% elif not (podcast_info and podcast_info.podcast_image_url) %}
     episode art
     {% endif %}
   </div>
   <div style="flex:1; min-width:280px; display:flex; flex-direction:column; gap:12px;">
     <div class="row" style="gap:9px;">
-      <span class="mono muted" style="font-size:11.5px;">{{ '#' ~ episode.episode_number ~ ' · ' if episode.episode_number else '' }}{{ episode.published | published_date }}</span>
+      <span class="mono muted" style="font-size:12px;">{{ '#' ~ (episode.episode_number|episode_number) ~ ' · ' if episode.episode_number else '' }}{{ episode.published | published_date }}</span>
       {% if episode.status == 'downloaded' %}<span class="chip chip-ok"><span class="chip-dot"></span>downloaded</span>
       {% elif episode.status == 'missing' %}<span class="chip chip-warn"><span class="chip-dot"></span>missing</span>
       {% else %}<span class="chip chip-dim"><span class="chip-dot"></span>pending</span>{% endif %}
@@ -33,10 +37,15 @@
               data-title="{{ episode.display_title }}">▶ Play</button>
       <button type="button" class="secondary" id="copy-path-btn" data-path="{{ episode.saved_path or '' }}">Copy path</button>
       {% endif %}
+      {% if episode.status == 'downloaded' and episode.checksum_status != 'corrupt' %}
+      <button type="button" class="secondary" data-open-dialog="replace-confirm">Re-download…</button>
+      {% else %}
+      {# Nothing good to lose: a missing, corrupt or never-downloaded file is fetched straight away #}
       <form method="post" action="/podcasts/{{ podcast_name }}/episodes/{{ episode.episode_id }}/redownload" class="inline">{{ csrf_field() }}
         <input type="hidden" name="return_to" value="/podcasts/{{ podcast_name }}/episodes/{{ episode.episode_id }}">
-        <button type="submit" class="secondary">Re-download</button>
+        <button type="submit" class="secondary">{{ 'Re-download' if episode.status in ('downloaded', 'missing') else 'Download' }}</button>
       </form>
+      {% endif %}
     </div>
   </div>
 </div>
@@ -74,7 +83,7 @@
         <tr><td class="muted">Published</td><td class="mono">{{ episode.published or '—' }}</td></tr>
         <tr><td class="muted">Duration</td><td class="mono">{{ episode.duration_seconds|duration }}</td></tr>
         <tr><td class="muted">Size</td><td class="mono">{{ episode.size_bytes|filesize if episode.size_bytes else '—' }}</td></tr>
-        <tr><td class="muted">Episode / season</td><td class="mono">{{ episode.episode_number or '—' }} / {{ episode.season_number or '—' }}</td></tr>
+        <tr><td class="muted">Episode / season</td><td class="mono">{{ (episode.episode_number|episode_number) or '—' }} / {{ (episode.season_number|episode_number) or '—' }}</td></tr>
         <tr><td class="muted">Feed GUID</td><td class="mono ellipsis" title="{{ episode.episode_id }}">{{ episode.episode_id }}</td></tr>
         <tr><td class="muted">ID3 tags</td><td class="mono">{{ id3_status_label }}</td></tr>
         <tr>
@@ -104,6 +113,24 @@
   <p class="muted" style="margin:0;">This episode hasn't been downloaded yet.</p>
   {% endif %}
 </div>
+
+{% if episode.status == 'downloaded' and episode.checksum_status != 'corrupt' %}
+<dialog id="replace-confirm" class="confirm" aria-labelledby="replace-confirm-title">
+  <p id="replace-confirm-title" class="confirm-title">Replace your archived copy?</p>
+  <p class="confirm-body">
+    {% if episode.checksum_status == 'ok' %}Your copy passed its last integrity check.{% else %}Your copy is on disk.{% endif %}
+    Re-downloading replaces it with the file the feed serves today, which the publisher may have changed (new ads, edits) or removed.
+  </p>
+  <form method="post" action="/podcasts/{{ podcast_name }}/episodes/{{ episode.episode_id }}/redownload">{{ csrf_field() }}
+    <input type="hidden" name="return_to" value="/podcasts/{{ podcast_name }}/episodes/{{ episode.episode_id }}">
+    <input type="hidden" name="replace" value="true">
+    <div class="confirm-actions">
+      <button type="button" class="secondary" data-close-dialog autofocus>Keep my copy</button>
+      <button type="submit" class="danger">Replace it</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
 
 <script>
 const copyBtn = document.getElementById('copy-path-btn');

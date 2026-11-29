@@ -20,15 +20,18 @@ import requests
 
 from podvault import config
 from podvault.data.collection import collect_data, normalize_feed_url, search_apple_podcasts
-from podvault.database.backup import maybe_backup_database, preserve_corrupt_database
+from podvault.database.backup import backup_database, maybe_backup_database, preserve_corrupt_database
 from podvault.database.connection import clean_dataframe_for_sqlite, get_db_connection, is_valid_database
 from podvault.database.queries import table_exists, validate_and_quote_table_name
 from podvault.database.schema import add_download_columns_to_table, add_indexes_to_table, add_podcast_image_url_to_summary
 from podvault.download.metadata import update_summary
 from podvault.logging_config import setup_logging
 from podvault.services.notify import notify
-from podvault.services.podcasts import NON_PODCAST_TABLES
-from podvault.services.results import FeedResult, PodcastSearchHit, PodcastSearchResult, ProcessFeedsResult
+from podvault.services.local_feed import podcast_cover_path
+from podvault.services.podcasts import NON_PODCAST_TABLES, get_podcast_info
+from podvault.services.results import (
+    FeedResult, PodcastSearchHit, PodcastSearchResult, ProcessFeedsResult, RemovePodcastResult,
+)
 from podvault.validation import (
     sanitize_podcast_name,
     validate_feed_url,
@@ -164,6 +167,35 @@ def _table_name_for_feed(conn, title: str, rss_feed_url: str) -> str:
     return name
 
 
+def _podcast_title(df: pd.DataFrame) -> str:
+    """The podcast's table name candidate: the feed's title, made safe for a table name."""
+    title = df['author'].iloc[0]
+    is_valid, _error = validate_podcast_name(title)
+    return title if is_valid else sanitize_podcast_name(title)
+
+
+def _same_title_podcast(feed_url: str) -> Optional[str]:
+    """
+    The podcast already in the library under this feed's title but with a
+    different feed URL: the same show added a second time through another
+    address (it would otherwise become "<title>_2"). None when there is no
+    such podcast, or when the feed can't be read (the sync reports that).
+    """
+    try:
+        normalized_url = normalize_feed_url(feed_url)
+        df = collect_data(normalized_url)  # the sync that follows reuses this download through the RSS cache
+        if df.empty:
+            return None
+        title = _podcast_title(df)
+        rss_feed_url = df.attrs.get('rss_feed_url') or normalized_url
+        base = f"{title}_podcast" if title in NON_PODCAST_TABLES else title
+        with get_db_connection(config.DB_PATH) as conn:
+            return base if _owned_by_other_feed(conn, base, rss_feed_url) else None
+    except Exception as e:
+        logger.debug(f"Duplicate check skipped for {feed_url}: {e}")
+        return None
+
+
 def _owned_by_other_feed(conn, name: str, rss_feed_url: str) -> bool:
     try:
         row = conn.execute("SELECT rss_feed_url FROM summary WHERE name = ?", (name,)).fetchone()
@@ -228,10 +260,7 @@ def process_single_feed(conn, feed_url: str, follow_moves: bool = True) -> FeedR
         if df.empty:
             return FeedResult(feed_url=feed_url, success=False, error=_empty_feed_error(df))
 
-        title = df['author'].iloc[0]
-        is_valid, error = validate_podcast_name(title)
-        if not is_valid:
-            title = sanitize_podcast_name(title)
+        title = _podcast_title(df)
 
         rss_feed_url = df.attrs.get('rss_feed_url') if hasattr(df, 'attrs') else None
         podcast_image_url = df.attrs.get('podcast_image_url') if hasattr(df, 'attrs') else None
@@ -320,8 +349,9 @@ def append_to_feeds_file(feed_urls: List[str], feeds_file: Optional[str] = None)
     return new_urls
 
 
-def _replace_in_feeds_file(old_url: str, new_url: str, feeds_file: Optional[str] = None) -> None:
-    """Swap every feeds.txt line that resolves to `old_url` (also an Apple link to it) for `new_url`, keeping comments."""
+def _replace_in_feeds_file(old_url: str, new_url: Optional[str], feeds_file: Optional[str] = None) -> None:
+    """Swap every feeds.txt line that resolves to `old_url` (also an Apple link to it) for `new_url`, keeping comments.
+    With `new_url=None` the lines are just removed."""
     feeds_path = Path(feeds_file or config.FEEDS_FILE)
     lines = feeds_path.read_text(encoding='utf-8').splitlines() if feeds_path.exists() else []
     kept = []
@@ -335,7 +365,7 @@ def _replace_in_feeds_file(old_url: str, new_url: str, feeds_file: Optional[str]
             if old_url in (url, resolved):
                 continue
         kept.append(line)
-    if new_url not in (line.strip() for line in kept):
+    if new_url and new_url not in (line.strip() for line in kept):
         kept.append(new_url)
     feeds_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = feeds_path.with_name(feeds_path.name + '.tmp')
@@ -399,6 +429,106 @@ def repoint_feed(
     return process_feed_urls([new_feed_url], progress_callback=progress_callback)
 
 
+def _delete_episode_files(saved_paths: List[str], podcast_name: str) -> tuple:
+    """
+    Delete each episode's own files (the audio and everything sharing its
+    base name: cover, metadata xml, transcripts, chapters) and the podcast's
+    cover, then any folder that is left empty. Never touches anything outside
+    the downloads folder, and never a whole folder: with a custom naming
+    template one folder can hold episodes of several podcasts.
+    Returns (files deleted, bytes freed).
+    """
+    root = Path(config.DOWNLOADS_FOLDER).resolve()
+    targets = []
+    for saved_path in saved_paths:
+        audio = Path(saved_path)
+        folder = audio.parent
+        try:
+            if root not in folder.resolve().parents or not folder.is_dir():
+                continue
+            targets += [f for f in folder.iterdir()
+                        if f.is_file() and (f.stem == audio.stem or f.name.startswith(audio.stem + '.'))]
+        except OSError as e:
+            logger.warning(f"Couldn't list {folder} while removing '{podcast_name}': {e}")
+    cover = podcast_cover_path(podcast_name)
+    if cover:
+        targets.append(cover)
+
+    deleted, freed, folders = 0, 0, set()
+    for f in targets:
+        try:
+            size = f.stat().st_size
+            f.unlink()
+            deleted, freed = deleted + 1, freed + size
+            folders.add(f.parent.resolve())
+        except OSError as e:
+            logger.warning(f"Couldn't delete {f} while removing '{podcast_name}': {e}")
+    # Deepest first, so a year folder goes once its month folders are gone
+    for folder in sorted(folders, key=lambda p: len(p.parts), reverse=True):
+        while folder != root and root in folder.parents:
+            try:
+                folder.rmdir()  # only succeeds once the folder is empty
+            except OSError:
+                break
+            folder = folder.parent
+    return deleted, freed
+
+
+def remove_podcast(podcast_name: str, delete_files: bool = False, feeds_file: Optional[str] = None) -> RemovePodcastResult:
+    """
+    Take a podcast out of the library: its episode list, schedule and
+    feeds.txt line, so it stops syncing. Downloaded files stay on disk
+    unless `delete_files`. Refused while one of its jobs is queued or
+    running. The database is backed up first.
+    """
+    is_valid, error = validate_podcast_name(podcast_name)
+    if not is_valid or podcast_name in NON_PODCAST_TABLES:
+        return RemovePodcastResult(podcast_name, error=f"Invalid podcast name '{podcast_name}'")
+    if not os.path.exists(config.DB_PATH):
+        return RemovePodcastResult(podcast_name, error="Database not found.")
+
+    with get_db_connection(config.DB_PATH) as conn:
+        if not table_exists(conn, podcast_name):
+            return RemovePodcastResult(podcast_name, error=f"Podcast '{podcast_name}' not found.")
+        try:
+            busy = conn.execute(
+                "SELECT 1 FROM jobs WHERE podcast_name = ? AND status IN ('pending', 'running') LIMIT 1",
+                (podcast_name,)).fetchone()
+        except sqlite3.Error:  # no jobs table yet
+            busy = None
+        if busy:
+            return RemovePodcastResult(podcast_name, error=(
+                f"'{podcast_name}' has a download or sync queued or running. "
+                "Cancel it or let it finish, then remove the podcast."))
+
+        add_download_columns_to_table(conn, podcast_name)
+        safe_table = validate_and_quote_table_name(podcast_name)
+        saved_paths = [row[0] for row in conn.execute(
+            f"SELECT Saved_Path FROM {safe_table} WHERE Saved_Path IS NOT NULL AND Saved_Path != ''")]
+        try:
+            row = conn.execute("SELECT rss_feed_url FROM summary WHERE name = ?", (podcast_name,)).fetchone()
+        except sqlite3.Error:
+            row = None
+        feed_url = row[0] if row else None
+
+        if config.BACKUP_ENABLED:  # a fresh copy right before the drop, whatever the backup interval
+            backup_database(config.DB_PATH)
+        conn.execute(f"DROP TABLE {safe_table}")
+        try:
+            conn.execute("DELETE FROM summary WHERE name = ?", (podcast_name,))
+        except sqlite3.Error:
+            pass  # no summary table: nothing to clean up there
+        conn.commit()
+
+    if feed_url:
+        _replace_in_feeds_file(feed_url, None, feeds_file)
+    result = RemovePodcastResult(podcast_name)
+    if delete_files:
+        result.files_deleted, result.bytes_freed = _delete_episode_files(saved_paths, podcast_name)
+    logger.info(f"Removed '{podcast_name}' from the library ({result.files_deleted} file(s) deleted)")
+    return result
+
+
 def process_feed_urls(feed_urls: List[str], progress_callback: Optional[ProgressCallback] = None) -> ProcessFeedsResult:
     """Sync each of `feed_urls` into the database, one at a time (backing the database up first)."""
     db_path = config.DB_PATH
@@ -449,8 +579,14 @@ def add_feed(
     feeds_file: Optional[str] = None,
     progress_callback: Optional[ProgressCallback] = None,
     job_control=None,
+    refuse_same_title: bool = False,
 ) -> ProcessFeedsResult:
     """Append `feed_url` to `feeds_file` (creating it if needed) and process it.
+
+    With `refuse_same_title` (the web UI), a feed whose title already belongs
+    to another podcast in the library is refused before anything is written:
+    it's almost always the same show under a second address. The CLI keeps
+    allowing it, as the way to add two different shows that share a title.
 
     `job_control` isn't used here — parsing one feed is fast enough that
     cancelling mid-flight isn't worth the complexity — but every JobRunner
@@ -459,6 +595,17 @@ def add_feed(
     is_valid, error = validate_feed_url(feed_url)
     if not is_valid:
         return ProcessFeedsResult(error=f"Invalid feed URL: {error}")
+
+    if refuse_same_title:
+        twin = _same_title_podcast(feed_url)
+        if twin:
+            info = get_podcast_info(twin)
+            shown = info.display_name if info and info.display_name else twin
+            return ProcessFeedsResult(error=(
+                f"“{shown}” is already in your library ({twin}) from a different feed URL, so nothing was added. "
+                f"If the publisher moved it, open that podcast and change its Source feed instead. "
+                f"To keep both anyway, run `podvault add` with this URL."
+            ))
 
     feeds_file = feeds_file or config.FEEDS_FILE
     append_to_feeds_file([feed_url], feeds_file)

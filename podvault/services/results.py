@@ -47,6 +47,19 @@ class ProcessFeedsResult:
 
 
 @dataclass
+class RemovePodcastResult:
+    """Outcome of taking a podcast out of the library."""
+    podcast_name: str
+    error: Optional[str] = None
+    files_deleted: int = 0
+    bytes_freed: int = 0
+
+    @property
+    def success(self) -> bool:
+        return self.error is None
+
+
+@dataclass
 class OpmlImportResult:
     """Outcome of importing an OPML file (Fase 24)."""
     found: int = 0                                     # outlines with an xmlUrl

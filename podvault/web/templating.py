@@ -73,6 +73,16 @@ def html_to_text(value) -> str:
     return re.sub(r'\n{3,}', '\n\n', '\n'.join(lines)).strip()
 
 
+def episode_number(value) -> str:
+    """Feeds store <itunes:episode> as text and pandas can turn "693" into "693.0": show whole numbers as such."""
+    text = str(value).strip() if value is not None else ''
+    try:
+        number = float(text)
+    except ValueError:
+        return text
+    return str(int(number)) if number.is_integer() else text
+
+
 templates.env.globals['app_version'] = __version__
 templates.env.globals['cover_gradient'] = cover_gradient
 # Callables, not values: config is read per render so tests can monkeypatch it
@@ -99,3 +109,4 @@ templates.env.filters['filesize'] = format_size
 templates.env.filters['duration'] = format_duration
 templates.env.filters['published_date'] = format_published
 templates.env.filters['plain_text'] = html_to_text
+templates.env.filters['episode_number'] = episode_number

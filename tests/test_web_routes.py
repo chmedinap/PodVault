@@ -699,7 +699,7 @@ def test_redownload_episode_runs_as_background_job(isolated_env, feed_df_factory
 
     client = TestClient(app, follow_redirects=False)
     with patch('podvault.download.downloader._download_with_retry', side_effect=mock_download):
-        resp = client.post('/podcasts/test_podcast/episodes/ep-1/redownload')
+        resp = client.post('/podcasts/test_podcast/episodes/ep-1/redownload', data={'replace': 'true'})
         assert resp.status_code == 303
         job_id = _job_id_from_redirect(resp.headers['location'])
         status = _poll_job(client, job_id)
@@ -779,3 +779,55 @@ def test_podcast_page_repoints_its_feed_url(isolated_env, feed_df_factory, mock_
     assert status['status'] == 'success'
     with get_db_connection() as conn:
         assert conn.execute("SELECT rss_feed_url FROM summary WHERE name = 'test_podcast'").fetchone()[0] == 'https://new.example.com/feed.xml'
+
+
+def test_redownload_of_an_archived_episode_needs_replace(isolated_env, feed_df_factory, mock_download):
+    _add_and_download_one(feed_df_factory, mock_download)
+
+    client = TestClient(app, follow_redirects=False)
+    resp = client.post('/podcasts/test_podcast/episodes/ep-1/redownload')
+
+    assert resp.status_code == 303
+    params = parse_qs(urlparse(resp.headers['location']).query)
+    assert params['ok'] == ['0'] and 'job_id' not in params
+    assert 'already archived' in params['msg'][0]
+
+
+def test_redownload_of_a_missing_episode_needs_no_confirmation(isolated_env, feed_df_factory, mock_download):
+    _add_and_download_one(feed_df_factory, mock_download)
+    Path(services.list_episodes('test_podcast').episodes[0].saved_path).unlink()
+    services.verify_files('test_podcast')  # marks it missing
+
+    client = TestClient(app, follow_redirects=False)
+    with patch('podvault.download.downloader._download_with_retry', side_effect=mock_download):
+        resp = client.post('/podcasts/test_podcast/episodes/ep-1/redownload')
+        assert _poll_job(client, _job_id_from_redirect(resp.headers['location']))['status'] == 'success'
+
+
+def test_remove_podcast_route(isolated_env, feed_df_factory, mock_download):
+    _add_and_download_one(feed_df_factory, mock_download)
+    audio = Path(services.list_episodes('test_podcast').episodes[0].saved_path)
+
+    client = TestClient(app, follow_redirects=False)
+    resp = client.post('/podcasts/test_podcast/remove', data={'delete_files': 'true'})
+
+    assert resp.status_code == 303
+    assert urlparse(resp.headers['location']).path == '/'
+    assert not audio.exists()
+    assert not services.list_podcasts().podcasts
+
+
+def test_add_podcast_route_refuses_a_second_url_for_the_same_show(isolated_env, feed_df_factory):
+    first = feed_df_factory(podcast_name='my_show')
+    with patch('podvault.services.feeds.collect_data', return_value=first):
+        services.add_feed('https://a.example.com/show.xml')
+    again = feed_df_factory(podcast_name='my_show')
+    again.attrs['rss_feed_url'] = 'https://b.example.com/show.xml'
+
+    client = TestClient(app, follow_redirects=False)
+    with patch('podvault.services.feeds.collect_data', return_value=again):
+        resp = client.post('/podcasts', data={'feed_url': 'https://b.example.com/show.xml'})
+        status = _poll_job(client, _job_id_from_redirect(resp.headers['location']))
+
+    assert status['status'] == 'failed'
+    assert 'already in your library' in status['error']

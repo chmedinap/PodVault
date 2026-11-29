@@ -13,11 +13,17 @@
 {% if podcasts %}
 <div class="card">
   <div style="font-size:14px; font-weight:600; margin-bottom:10px;">Podcasts</div>
-  <ul style="margin:0; padding-left:18px; line-height:1.9;">
+  <div>
     {% for p in podcasts %}
-    <li><a href="/podcasts/{{ p.name }}">{{ p.display_name or p.name }}</a> <span class="muted mono" style="font-size:12px;">{{ p.total_episodes or 0 }} episodes</span></li>
+    <a href="/podcasts/{{ p.name }}" class="row" style="gap:12px; padding:8px 0; border-top:1px solid var(--border); color:inherit;">
+      <span class="cover-placeholder" style="position:relative; overflow:hidden; width:36px; height:36px; flex-shrink:0; border-radius:8px; background:{{ cover_gradient(p.name) }};">
+        {% if p.podcast_image_url %}<img src="{{ p.podcast_image_url }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none';">{% endif %}
+      </span>
+      <span style="flex:1; min-width:0; font-weight:600; color:var(--accent);">{{ p.display_name or p.name }}</span>
+      <span class="muted mono" style="font-size:12px;">{{ p.total_episodes or 0 }} episodes</span>
+    </a>
     {% endfor %}
-  </ul>
+  </div>
 </div>
 {% endif %}
 
@@ -31,13 +37,13 @@
   {% endif %}
   {% for hit in result.hits %}
   {% set ep = hit.episode %}
-  <div class="row" style="gap:14px; padding:10px 0; border-top:1px solid var(--border); align-items:center;">
-    <div class="mono muted" style="font-size:12px; width:84px; flex-shrink:0;">{{ ep.published | published_date if ep.published else '—' }}</div>
-    <div style="flex:1; min-width:0;">
-      <a href="/podcasts/{{ hit.podcast_name }}/episodes/{{ ep.episode_id|urlencode }}" class="ellipsis" style="display:block; font-weight:600;">{{ ep.custom_title or ep.title }}</a>
-      <a href="/podcasts/{{ hit.podcast_name }}" class="muted mono" style="font-size:11.5px;">{{ hit.podcast_name }}</a>
+  <div class="search-hit">
+    <div class="search-hit-date mono muted" style="font-size:12px;">{{ ep.published | published_date if ep.published else '—' }}</div>
+    <div class="search-hit-title">
+      <a href="/podcasts/{{ hit.podcast_name }}/episodes/{{ ep.episode_id|urlencode }}" class="ellipsis" style="display:block; max-width:none; font-weight:600;">{{ ep.custom_title or ep.title }}</a>
+      <a href="/podcasts/{{ hit.podcast_name }}" class="muted ellipsis" style="display:block; max-width:none; font-size:12.5px;">{{ display_names.get(hit.podcast_name) or hit.podcast_name }}</a>
     </div>
-    <div>
+    <div class="search-hit-status">
       {% if ep.status == 'downloaded' %}<span class="chip chip-ok"><span class="chip-dot"></span>downloaded</span>
       {% elif ep.status == 'missing' %}<span class="chip chip-warn"><span class="chip-dot"></span>missing</span>
       {% else %}<span class="chip chip-dim"><span class="chip-dot"></span>pending</span>{% endif %}

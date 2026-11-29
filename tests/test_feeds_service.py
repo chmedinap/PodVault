@@ -358,3 +358,100 @@ def test_scheduled_sync_message_says_how_many_are_new(isolated_env, feed_df_fact
     with get_db_connection(config.DB_PATH) as conn:
         message = conn.execute("SELECT message FROM jobs WHERE job_type = 'scheduled_sync' ORDER BY created_at DESC").fetchone()[0]
     assert message == '1 new episode(s), 3 in the feed'
+
+
+def test_add_feed_refuses_the_same_show_under_a_second_url(isolated_env, feed_df_factory):
+    first = feed_df_factory(podcast_name='my_show')
+    first.attrs['rss_feed_url'] = 'https://a.example.com/show.xml'
+    with patch('podvault.services.feeds.collect_data', return_value=first):
+        assert services.add_feed('https://a.example.com/show.xml').success
+
+    again = feed_df_factory(podcast_name='my_show')
+    again.attrs['rss_feed_url'] = 'https://b.example.com/show.xml'
+    with patch('podvault.services.feeds.collect_data', return_value=again):
+        result = services.add_feed('https://b.example.com/show.xml', refuse_same_title=True)
+
+    assert not result.success
+    assert 'already in your library (my_show)' in result.error
+    assert read_feeds_file() == ['https://a.example.com/show.xml']  # nothing written
+    with get_db_connection(config.DB_PATH) as conn:
+        assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'my_show_2'").fetchone()
+
+    # The CLI default still adds it as a separate podcast
+    with patch('podvault.services.feeds.collect_data', return_value=again):
+        assert services.add_feed('https://b.example.com/show.xml').feeds[0].podcast_name == 'my_show_2'
+
+
+def test_add_feed_with_duplicate_check_still_resyncs_the_same_url(isolated_env, feed_df_factory):
+    with patch('podvault.services.feeds.collect_data', return_value=feed_df_factory()):
+        assert services.add_feed('https://example.com/test_podcast.xml').success
+        assert services.add_feed('https://example.com/test_podcast.xml', refuse_same_title=True).success
+
+
+def _downloaded_podcast(feed_df_factory, mock_download, name='test_podcast'):
+    df = feed_df_factory(podcast_name=name, episodes=[{'id': 'ep-1', 'title': 'Episode One', 'published': '2024-01-01'}])
+    with patch('podvault.services.feeds.collect_data', return_value=df):
+        assert services.add_feed(f'https://example.com/{name}.xml').success
+    with patch('podvault.download.downloader._download_with_retry', side_effect=mock_download):
+        services.download_all(name, require_confirmation=False)
+    return Path(services.list_episodes(name).episodes[0].saved_path)
+
+
+def test_remove_podcast_keeps_files_by_default(isolated_env, feed_df_factory, mock_download):
+    audio = _downloaded_podcast(feed_df_factory, mock_download)
+
+    result = services.remove_podcast('test_podcast')
+
+    assert result.success and result.files_deleted == 0
+    assert audio.exists()
+    assert read_feeds_file() == []
+    assert not services.list_podcasts().podcasts
+    with get_db_connection(config.DB_PATH) as conn:
+        assert not conn.execute("SELECT 1 FROM summary WHERE name = 'test_podcast'").fetchone()
+
+
+def test_remove_podcast_can_delete_only_its_own_files(isolated_env, feed_df_factory, mock_download):
+    audio = _downloaded_podcast(feed_df_factory, mock_download)
+    sidecar = audio.with_name(audio.stem + '.transcript.vtt')
+    sidecar.write_text('WEBVTT', encoding='utf-8')
+    neighbour = audio.with_name('another episode.mp3')  # shares the folder, belongs to something else
+    neighbour.write_bytes(b'keep me')
+
+    result = services.remove_podcast('test_podcast', delete_files=True)
+
+    assert result.success
+    assert result.files_deleted == 2 and result.bytes_freed > 0
+    assert not audio.exists() and not sidecar.exists()
+    assert neighbour.exists()
+
+
+def test_remove_podcast_cleans_up_empty_folders_but_not_the_downloads_root(isolated_env, feed_df_factory, mock_download):
+    audio = _downloaded_podcast(feed_df_factory, mock_download)
+
+    services.remove_podcast('test_podcast', delete_files=True)
+
+    assert not audio.parent.exists()
+    assert Path(config.DOWNLOADS_FOLDER).is_dir()
+
+
+def test_remove_podcast_refuses_while_a_job_runs_for_it(isolated_env, feed_df_factory, mock_download):
+    from podvault.database import jobs as jobs_db
+    _downloaded_podcast(feed_df_factory, mock_download)
+    with get_db_connection(config.DB_PATH) as conn:
+        jobs_db.create_job(conn, 'job-x', 'download_all', podcast_name='test_podcast')
+
+    result = services.remove_podcast('test_podcast', delete_files=True)
+
+    assert not result.success
+    assert 'queued or running' in result.error
+    assert services.list_episodes('test_podcast').episodes  # untouched
+
+
+def test_remove_podcast_rejects_internal_tables_and_unknown_names(isolated_env, feed_df_factory):
+    with patch('podvault.services.feeds.collect_data', return_value=feed_df_factory()):
+        services.add_feed('https://example.com/test_podcast.xml')
+
+    assert not services.remove_podcast('summary').success
+    assert not services.remove_podcast('nope').success
+    with get_db_connection(config.DB_PATH) as conn:
+        assert conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'summary'").fetchone()
