@@ -762,3 +762,18 @@ def test_return_to_cannot_redirect_to_another_site(isolated_env):
     resp = client.post('/verify', data={'return_to': '/\\evil.example.com'})
     assert resp.status_code == 303
     assert 'evil.example.com' not in resp.headers['location']
+
+
+def test_podcast_page_repoints_its_feed_url(isolated_env, feed_df_factory, mock_download):
+    _add_and_download_one(feed_df_factory, mock_download)
+    client = TestClient(app, follow_redirects=False)
+    assert 'action="/podcasts/test_podcast/feed-url"' in client.get('/podcasts/test_podcast').text
+
+    with patch('podvault.services.feeds.collect_data', return_value=feed_df_factory()):
+        resp = client.post('/podcasts/test_podcast/feed-url', data={'feed_url': 'https://new.example.com/feed.xml'})
+        assert resp.status_code == 303
+        status = _poll_job(client, _job_id_from_redirect(resp.headers['location']))
+
+    assert status['status'] == 'success'
+    with get_db_connection() as conn:
+        assert conn.execute("SELECT rss_feed_url FROM summary WHERE name = 'test_podcast'").fetchone()[0] == 'https://new.example.com/feed.xml'

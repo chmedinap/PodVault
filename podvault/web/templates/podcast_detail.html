@@ -47,6 +47,14 @@
                 onclick="var i=document.getElementById('own-feed-url'); i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).then(function(){ this.textContent='Copied'; }.bind(this), function(){ document.execCommand('copy'); });">Copy</button>
       </div>
     </div>
+    <form method="post" action="/podcasts/{{ podcast_name }}/feed-url" style="font-size:12px;">
+      <label for="source-feed-url" class="muted">Source feed — if the publisher moved it, paste the new URL to keep this podcast's history and downloads:</label>
+      <div class="row" style="gap:6px; margin-top:4px; flex-wrap:nowrap;">
+        <input id="source-feed-url" class="mono" type="url" name="feed_url" required
+               value="{{ podcast_info.rss_feed_url if podcast_info and podcast_info.rss_feed_url else '' }}" style="flex:1; min-width:0; font-size:11.5px;">
+        <button type="submit" class="secondary btn-sm">Change</button>
+      </div>
+    </form>
   </div>
 
   <div class="card" style="width:262px; flex-shrink:0; margin-bottom:0;">

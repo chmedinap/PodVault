@@ -56,6 +56,12 @@ def _build_podcast_info(conn: sqlite3.Connection, name: str) -> PodcastInfo:
     except sqlite3.Error:
         pass
 
+    try:  # separate query: older databases may not have the rss_feed_url column yet
+        row = cursor.execute("SELECT rss_feed_url FROM summary WHERE name = ?", (name,)).fetchone()
+        info.rss_feed_url = row[0] if row else None
+    except sqlite3.Error:
+        pass
+
     try:
         add_download_columns_to_table(conn, name)
         safe_table_name = validate_and_quote_table_name(name)

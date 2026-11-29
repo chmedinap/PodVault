@@ -5,12 +5,14 @@ data-loss bug fixed in ROADMAP.md Fase 4: re-processing a feed used to
 episode's download status, saved path, and custom title.
 """
 
+from pathlib import Path
 from unittest.mock import patch
 
 from podvault import config, services
 from podvault.database.connection import get_db_connection
 from podvault.database.queries import validate_and_quote_table_name
 from podvault.database.schema import add_download_columns_to_table
+from podvault.services.feeds import read_feeds_file
 
 
 def _mark_downloaded(podcast_name, episode_id, saved_path, custom_title=None):
@@ -254,3 +256,75 @@ def test_feed_split_before_url_matching_keeps_syncing_into_the_original(isolated
     renamed_again = feed_df_factory(podcast_name='my_show_new_name')
     renamed_again.attrs['rss_feed_url'] = url
     assert _sync(renamed_again, url).podcast_name == 'my_show'
+
+
+def test_repoint_feed_keeps_the_podcast_when_its_feed_moves(isolated_env, feed_df_factory):
+    old_url, new_url = 'https://old.example.com/show.xml', 'https://new.example.com/show.xml'
+    first = feed_df_factory(podcast_name='my_show')
+    first.attrs['rss_feed_url'] = old_url
+    with patch('podvault.services.feeds.collect_data', return_value=first):
+        assert services.add_feed(old_url).success
+    _mark_downloaded('my_show', 'ep-1', '/downloads/ep1.mp3')
+    Path(config.FEEDS_FILE).write_text(f"# my feeds\n{old_url}\nhttps://other.example.com/x.xml\n", encoding='utf-8')
+
+    moved = feed_df_factory(podcast_name='my_show')
+    moved.attrs['rss_feed_url'] = new_url
+    with patch('podvault.services.feeds.collect_data', return_value=moved):
+        result = services.repoint_feed('my_show', new_url)
+
+    assert result.success
+    assert result.feeds[0].podcast_name == 'my_show'  # not my_show_2
+    assert read_feeds_file() == ['https://other.example.com/x.xml', new_url]
+    assert Path(config.FEEDS_FILE).read_text(encoding='utf-8').startswith('# my feeds\n')
+    with get_db_connection(config.DB_PATH) as conn:
+        assert conn.execute("SELECT rss_feed_url FROM summary WHERE name = 'my_show'").fetchone()[0] == new_url
+        assert conn.execute("SELECT status FROM my_show WHERE id = 'ep-1'").fetchone()[0] == 'downloaded'
+        assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'my_show_2'").fetchone()
+
+
+def test_repoint_feed_refuses_a_url_owned_by_another_podcast(isolated_env, feed_df_factory):
+    for name in ('show_a', 'show_b'):
+        df = feed_df_factory(podcast_name=name)
+        with patch('podvault.services.feeds.collect_data', return_value=df):
+            assert services.add_feed(f'https://example.com/{name}.xml').success
+
+    result = services.repoint_feed('show_a', 'https://example.com/show_b.xml')
+
+    assert not result.success
+    assert 'show_b' in result.error
+
+
+def test_repoint_feed_replaces_an_apple_link_that_resolves_to_the_old_feed(isolated_env, feed_df_factory):
+    old_url, new_url = 'https://old.example.com/show.xml', 'https://new.example.com/show.xml'
+    apple_url = 'https://podcasts.apple.com/us/podcast/my-show/id123'
+    df = feed_df_factory(podcast_name='my_show')
+    df.attrs['rss_feed_url'] = old_url
+    with patch('podvault.services.feeds.collect_data', return_value=df):
+        assert services.add_feed(old_url).success
+    Path(config.FEEDS_FILE).write_text(f"{apple_url}\n", encoding='utf-8')
+    df.attrs['rss_feed_url'] = new_url
+
+    resolve = {apple_url: old_url}
+    with patch('podvault.services.feeds.collect_data', return_value=df), \
+            patch('podvault.services.feeds.normalize_feed_url', side_effect=lambda u: resolve.get(u, u)):
+        assert services.repoint_feed('my_show', new_url).success
+
+    # Left in place, the Apple line would sync the old feed again as "my_show_2"
+    assert read_feeds_file() == [new_url]
+
+
+def test_repoint_feed_to_a_dead_feed_changes_nothing(isolated_env, feed_df_factory):
+    old_url = 'https://old.example.com/show.xml'
+    df = feed_df_factory(podcast_name='my_show')
+    df.attrs['rss_feed_url'] = old_url
+    with patch('podvault.services.feeds.collect_data', return_value=df):
+        assert services.add_feed(old_url).success
+
+    with patch('podvault.services.feeds.collect_data', return_value=feed_df_factory().iloc[0:0]):
+        result = services.repoint_feed('my_show', 'https://typo.example.com/shw.xml')
+
+    assert not result.success
+    assert 'nothing was changed' in result.error
+    assert read_feeds_file() == [old_url]
+    with get_db_connection(config.DB_PATH) as conn:
+        assert conn.execute("SELECT rss_feed_url FROM summary WHERE name = 'my_show'").fetchone()[0] == old_url

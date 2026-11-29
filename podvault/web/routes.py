@@ -300,6 +300,20 @@ def update_schedule(
     return _redirect_with_message(target, "Schedule updated", ok=True)
 
 
+@router.post("/podcasts/{name}/feed-url")
+def repoint_feed(name: str, feed_url: str = Form(...)):
+    """Point this podcast at a new feed URL (the publisher moved it), keeping its history and downloads."""
+    feed_url = feed_url.strip()
+    if not feed_url:
+        return _redirect_with_message(f"/podcasts/{name}", "The URL cannot be empty", ok=False)
+    # A sync job (shows under Activity › Syncs); the service validates and resolves the URL
+    job_id = get_job_runner().submit("add_feed", services.repoint_feed, name, feed_url, podcast_name=name)
+    return _redirect_with_message(
+        f"/podcasts/{name}", "Switching to the new feed URL…", ok=True,
+        job_id=job_id, action_label="View activity", action_url="/activity",
+    )
+
+
 @router.get("/schedule", response_class=HTMLResponse)
 def schedule_page(request: Request, msg: Optional[str] = None, ok: Optional[str] = None):
     schedules = services.list_schedules()

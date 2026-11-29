@@ -228,6 +228,88 @@ def append_to_feeds_file(feed_urls: List[str], feeds_file: Optional[str] = None)
     return new_urls
 
 
+def _replace_in_feeds_file(old_url: str, new_url: str, feeds_file: Optional[str] = None) -> None:
+    """Swap every feeds.txt line that resolves to `old_url` (also an Apple link to it) for `new_url`, keeping comments."""
+    feeds_path = Path(feeds_file or config.FEEDS_FILE)
+    lines = feeds_path.read_text(encoding='utf-8').splitlines() if feeds_path.exists() else []
+    kept = []
+    for line in lines:
+        url = line.strip()
+        if url and not url.startswith('#'):
+            try:
+                resolved = normalize_feed_url(url)
+            except Exception:  # can't resolve (e.g. offline Apple lookup): keep the line as is
+                resolved = url
+            if old_url in (url, resolved):
+                continue
+        kept.append(line)
+    if new_url not in (line.strip() for line in kept):
+        kept.append(new_url)
+    feeds_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = feeds_path.with_name(feeds_path.name + '.tmp')
+    tmp_path.write_text('\n'.join(kept) + '\n', encoding='utf-8')
+    os.replace(tmp_path, feeds_path)
+
+
+def repoint_feed(
+    podcast_name: str, new_feed_url: str, feeds_file: Optional[str] = None,
+    progress_callback: Optional[ProgressCallback] = None, job_control=None,
+) -> ProcessFeedsResult:
+    """
+    Point an existing podcast at a new feed URL (the publisher moved it), so
+    its next syncs land in the same podcast instead of a new "<title>_2" one.
+    Replaces the old URL in feeds.txt, then syncs the new feed once.
+    """
+    is_valid, error = validate_podcast_name(podcast_name)
+    if not is_valid:
+        return ProcessFeedsResult(error=f"Invalid podcast name '{podcast_name}': {error}")
+    is_valid, error = validate_feed_url(new_feed_url)
+    if not is_valid:
+        return ProcessFeedsResult(error=f"Invalid feed URL: {error}")
+    if not os.path.exists(config.DB_PATH):
+        return ProcessFeedsResult(error="Database not found. Process feeds first.")
+
+    try:
+        normalized_url = normalize_feed_url(new_feed_url)
+    except Exception as e:
+        return ProcessFeedsResult(error=f"Couldn't resolve that feed URL: {e}")
+
+    with get_db_connection(config.DB_PATH) as conn:
+        try:
+            row = conn.execute("SELECT rss_feed_url FROM summary WHERE name = ?", (podcast_name,)).fetchone()
+            other = conn.execute(
+                "SELECT name FROM summary WHERE rss_feed_url = ? AND name != ?", (normalized_url, podcast_name),
+            ).fetchone()
+        except sqlite3.Error:
+            row = other = None
+        if row is None:
+            return ProcessFeedsResult(error=f"Podcast '{podcast_name}' not found in database.")
+        if other:
+            return ProcessFeedsResult(error=f"That feed already belongs to podcast '{other[0]}'.")
+        old_url = row[0]
+
+        # Fetch the new feed before changing anything: a typo or a dead URL must leave the old one in place.
+        # The sync below reuses this download through the RSS cache.
+        try:
+            new_feed_ok = not collect_data(normalized_url).empty
+        except Exception as e:
+            return ProcessFeedsResult(error=f"Couldn't read the new feed, nothing was changed: {e}")
+        if not new_feed_ok:
+            # collect_data turns network/parse failures into an empty result too, so don't claim which it was
+            return ProcessFeedsResult(
+                error="Couldn't read any episodes from the new feed (unreachable, not a feed, or empty), nothing was changed."
+            )
+
+        conn.execute("UPDATE summary SET rss_feed_url = ? WHERE name = ?", (normalized_url, podcast_name))
+        conn.commit()
+
+    if old_url and old_url != normalized_url:
+        _replace_in_feeds_file(old_url, new_feed_url, feeds_file)
+    else:
+        append_to_feeds_file([new_feed_url], feeds_file)
+    return process_feed_urls([new_feed_url], progress_callback=progress_callback)
+
+
 def process_feed_urls(feed_urls: List[str], progress_callback: Optional[ProgressCallback] = None) -> ProcessFeedsResult:
     """Sync each of `feed_urls` into the database, one at a time (backing the database up first)."""
     db_path = config.DB_PATH

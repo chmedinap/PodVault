@@ -221,6 +221,8 @@ This adds the feed to `feeds.txt` (or wherever `PODVAULT_FEEDS_FILE` points) and
 
 A podcast is identified by its feed URL, not its title: if a podcast later renames itself, it stays the same podcast in your library, with its history, schedule and downloads. Two different feeds that happen to share a title are kept apart (the second one gets a `_2` suffix).
 
+If a publisher moves its podcast to a new feed URL, don't add the new URL as a new podcast (it would become `<title>_2`). Instead, open the podcast's page, paste the new URL under **Source feed** and click **Change**: PodVault swaps the URL in `feeds.txt`, keeps the podcast's history and downloads, and syncs the new feed.
+
 #### Import and Export OPML
 
 OPML is the standard file podcast apps use to move a subscription list around (Apple Podcasts, Overcast, Pocket Casts, AntennaPod, Podcast Addict… all export and import it).

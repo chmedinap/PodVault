@@ -84,6 +84,7 @@ class PodcastInfo:
     missing_episodes: Optional[int] = None
     total_size_bytes: Optional[int] = None
     podcast_image_url: Optional[str] = None
+    rss_feed_url: Optional[str] = None
     scheduled: bool = False
     corrupt_episodes: int = 0
     local_only_episodes: int = 0
