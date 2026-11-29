@@ -33,7 +33,7 @@
               data-title="{{ episode.display_title }}">▶ Play</button>
       <button type="button" class="secondary" id="copy-path-btn" data-path="{{ episode.saved_path or '' }}">Copy path</button>
       {% endif %}
-      <form method="post" action="/podcasts/{{ podcast_name }}/episodes/{{ episode.episode_id }}/redownload" class="inline">
+      <form method="post" action="/podcasts/{{ podcast_name }}/episodes/{{ episode.episode_id }}/redownload" class="inline">{{ csrf_field() }}
         <input type="hidden" name="return_to" value="/podcasts/{{ podcast_name }}/episodes/{{ episode.episode_id }}">
         <button type="submit" class="secondary">Re-download</button>
       </form>
@@ -47,12 +47,25 @@
     <p class="muted" style="font-size:12px; line-height:1.5; margin-top:0;">
       Overrides the feed title in the folder, the filename, and the <code>TIT2</code> ID3 tag. Survives the feed being re-synced.
     </p>
-    <form method="post" action="/podcasts/{{ podcast_name }}/episodes/{{ episode.episode_id }}/rename">
+    <form method="post" action="/podcasts/{{ podcast_name }}/episodes/{{ episode.episode_id }}/rename">{{ csrf_field() }}
       <input type="hidden" name="return_to" value="/podcasts/{{ podcast_name }}/episodes/{{ episode.episode_id }}">
       <input type="text" name="custom_title" value="{{ episode.custom_title or '' }}" placeholder="{{ episode.title }}" style="width:100%; margin-bottom:10px;">
       <button type="submit" class="secondary btn-sm">Save & rename files</button>
     </form>
   </div>
+
+  {% if extras %}
+  <div class="card" style="margin-bottom:0;">
+    <div style="font-size:12.5px; font-weight:600; margin-bottom:12px;">Transcripts &amp; chapters</div>
+    <ul style="margin:0; padding-left:18px; font-size:12.5px; line-height:1.8;">
+      {% for x in extras %}
+      <li><a href="/podcasts/{{ podcast_name }}/feed/extra?id={{ episode.episode_id|urlencode }}&amp;file={{ x.suffix|urlencode }}" target="_blank" rel="noopener">
+        {{ 'Chapters' if x.kind == 'chapters' else 'Transcript' }}</a>
+        <span class="muted mono">{{ x.path.suffix[1:] }}{% if x.language %} · {{ x.language }}{% endif %}</span></li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
 
   <div class="card" style="margin-bottom:0;">
     <div style="font-size:12.5px; font-weight:600; margin-bottom:12px;">Metadata</div>

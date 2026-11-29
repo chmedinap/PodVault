@@ -20,6 +20,7 @@ from podvault.database.connection import get_db_connection
 from podvault.database.queries import validate_and_quote_table_name
 from podvault.database.schema import add_download_columns_to_table
 from podvault.hashing import compute_checksum
+from podvault.services.notify import notify
 from podvault.services.podcasts import list_podcast_table_names
 from podvault.services.storage import list_downloaded_episodes
 
@@ -85,6 +86,10 @@ def run_integrity_check(progress_callback: Optional[ProgressCallback] = None, jo
                 corrupt += 1
             conn.commit()
 
+    if corrupt:
+        notify('corrupt_files', f'{corrupt} corrupt file(s) found',
+               f'The integrity check found {corrupt} file(s) that changed on disk. See Storage to re-download them.',
+               priority='high')
     return f"{verified} verified, {hashed} newly hashed, {corrupt} corrupted (of {total})"
 
 

@@ -99,3 +99,14 @@ def fake_download(url, file_path, *args, **kwargs):
 @pytest.fixture
 def mock_download():
     return fake_download
+
+
+def csrf_data(client, data=None):
+    """
+    Form data plus the CSRF token, as a browser submitting one of PodVault's
+    forms sends it (web/security.py). Fetches a page first if the client
+    has no CSRF cookie yet.
+    """
+    if 'podvault_csrf' not in client.cookies:
+        client.get('/healthz')
+    return {**(data or {}), 'csrf_token': client.cookies['podvault_csrf']}

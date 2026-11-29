@@ -35,17 +35,17 @@ from podvault.services.results import (
     StatusResult,
     VerifyResult,
 )
-from podvault.services.feeds import add_feed, process_feeds_file, process_single_feed, repoint_feed
+from podvault.services.feeds import add_feed, find_podcasts, process_feeds_file, process_single_feed, repoint_feed
 from podvault.services.podcasts import get_podcast_info, get_status, list_podcasts
 from podvault.services.downloads import download_all, download_episode, download_last, preview_pending, redownload_episodes
 from podvault.services.migration import migrate_layout
 from podvault.services.verification import verify_files
-from podvault.services.episodes import get_episode, list_episodes, rename_episode
+from podvault.services.episodes import get_episode, list_episodes, rename_episode, search_episodes
 from podvault.services.settings import get_settings, preview, update_settings
 from podvault.services.scheduling import get_podcast_schedule, list_schedules, run_due_checks, set_podcast_schedule
 from podvault.services.playback import get_playback_info
 from podvault.services.queue import QueueEstimate, estimate_progress
-from podvault.services.storage import get_disk_usage, list_downloaded_episodes, list_local_only_episodes, run_id3_check, run_id3_retag
+from podvault.services.storage import get_disk_usage, low_disk, low_disk_message, list_downloaded_episodes, list_local_only_episodes, run_id3_check, run_id3_retag
 from podvault.services.integrity import list_corrupt_episodes, run_integrity_check
 from podvault.services.export import export_library_manifest, export_podcast_manifest
 from podvault.services.opml import export_opml, import_opml, parse_opml
@@ -79,6 +79,7 @@ __all__ = [
     'StatusResult',
     'VerifyResult',
     'add_feed',
+    'find_podcasts',
     'repoint_feed',
     'process_feeds_file',
     'process_single_feed',
@@ -95,6 +96,7 @@ __all__ = [
     'get_episode',
     'list_episodes',
     'rename_episode',
+    'search_episodes',
     'get_settings',
     'preview',
     'update_settings',
@@ -110,6 +112,8 @@ __all__ = [
     'QueueEstimate',
     'estimate_progress',
     'get_disk_usage',
+    'low_disk',
+    'low_disk_message',
     'list_downloaded_episodes',
     'list_local_only_episodes',
     'run_id3_check',

@@ -82,7 +82,7 @@ FAILURE_MEMORY_SECONDS = 15 * 60
 
 # Paths a valid feed token opens (GET only): each podcast's feed and the
 # enclosure/artwork URLs it links to, plus the OPML of all local feeds.
-_FEED_PATH = re.compile(r'^/podcasts/[^/]+/(feed\.xml|feed/audio|feed/cover)$|^/feeds\.opml$')
+_FEED_PATH = re.compile(r'^/podcasts/[^/]+/(feed\.xml|feed/audio|feed/cover|feed/extra)$|^/feeds\.opml$')
 
 
 def feed_token() -> Optional[str]:

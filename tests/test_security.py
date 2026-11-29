@@ -3,6 +3,8 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from conftest import csrf_data
+
 from podvault import config
 from podvault.validation import validate_feed_url
 from podvault.web.app import app
@@ -26,7 +28,9 @@ def test_cross_site_post_is_refused_even_without_login(isolated_env, headers):
     {},  # curl / scripts send neither header
 ])
 def test_same_origin_and_non_browser_posts_pass(isolated_env, headers):
-    resp = TestClient(app, follow_redirects=False).post('/verify', headers=headers)
+    client = TestClient(app, follow_redirects=False)
+    data = csrf_data(client) if headers else None  # a browser sends its form's token; curl has none and needs none
+    resp = client.post('/verify', headers=headers, data=data)
     assert resp.status_code == 303
 
 
@@ -61,3 +65,60 @@ def test_public_feed_urls_still_pass(monkeypatch):
     monkeypatch.setattr(config, 'ALLOW_PRIVATE_FEEDS', False)
     assert validate_feed_url('https://feeds.example.com/show.xml')[0]
     assert validate_feed_url('http://nas.local/feed.xml')[0]  # DNS names aren't resolved (see shortcut note)
+
+
+# --- Allowed hosts (DNS rebinding) ---
+
+@pytest.mark.parametrize('host', [
+    '192.168.1.5:8000', '10.0.0.2', '[::1]:8000', '[fe80::1]', 'localhost:8000', 'nas', 'nas.local',
+    'podvault.lan', 'box.home.arpa', 'pv.internal', 'testserver', 'NAS.LOCAL.',
+])
+def test_local_hosts_are_allowed_by_default(isolated_env, monkeypatch, host):
+    monkeypatch.setattr(config, 'ALLOWED_HOSTS', [])
+    monkeypatch.setattr(config, 'BASE_URL', None)
+    assert TestClient(app).get('/healthz', headers={'Host': host}).status_code == 200
+
+
+@pytest.mark.parametrize('host', ['evil.example.com', 'evil.example.com:8000', 'rebind.attacker.net.', 'nas.local.evil.com'])
+def test_public_domain_hosts_are_refused_and_explained(isolated_env, monkeypatch, host):
+    monkeypatch.setattr(config, 'ALLOWED_HOSTS', [])
+    monkeypatch.setattr(config, 'BASE_URL', None)
+    resp = TestClient(app).get('/', headers={'Host': host})
+    assert resp.status_code == 400
+    assert 'PODVAULT_ALLOWED_HOSTS' in resp.text
+    assert resp.headers['content-type'].startswith('text/plain')  # the echoed host is never rendered as HTML
+    assert resp.headers['x-frame-options'] == 'DENY'
+
+
+def test_rebinding_attack_is_refused_even_though_it_looks_same_origin(isolated_env, monkeypatch):
+    # After DNS rebinding the browser thinks the attacker's page is same-origin with PodVault
+    monkeypatch.setattr(config, 'ALLOWED_HOSTS', [])
+    monkeypatch.setattr(config, 'BASE_URL', None)
+    resp = TestClient(app).post('/podcasts', data={'feed_url': 'https://example.com/f.xml'},
+                                headers={'Host': 'rebind.attacker.net', 'Sec-Fetch-Site': 'same-origin'})
+    assert resp.status_code == 400
+
+
+def test_allowed_hosts_and_base_url_add_names(isolated_env, monkeypatch):
+    monkeypatch.setattr(config, 'ALLOWED_HOSTS', ['podvault.example.com'])
+    monkeypatch.setattr(config, 'BASE_URL', 'https://pv.mydomain.org/podvault')
+    client = TestClient(app)
+    assert client.get('/healthz', headers={'Host': 'podvault.example.com:443'}).status_code == 200
+    assert client.get('/healthz', headers={'Host': 'PV.mydomain.org'}).status_code == 200
+    assert client.get('/healthz', headers={'Host': 'other.example.com'}).status_code == 400
+
+
+def test_allowed_hosts_star_turns_the_check_off(isolated_env, monkeypatch):
+    monkeypatch.setattr(config, 'ALLOWED_HOSTS', ['*'])
+    assert TestClient(app).get('/healthz', headers={'Host': 'anything.example.com'}).status_code == 200
+
+
+def test_allowed_hosts_env_parsing(monkeypatch):
+    import importlib
+    monkeypatch.setenv('PODVAULT_ALLOWED_HOSTS', ' PodVault.Example.com , ,other.org. ')
+    reloaded = importlib.reload(config)
+    try:
+        assert reloaded.ALLOWED_HOSTS == ['podvault.example.com', 'other.org']
+    finally:
+        monkeypatch.delenv('PODVAULT_ALLOWED_HOSTS')
+        importlib.reload(config)

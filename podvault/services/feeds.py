@@ -16,17 +16,19 @@ from pathlib import Path
 from typing import Callable, List, Optional
 
 import pandas as pd
+import requests
 
 from podvault import config
-from podvault.data.collection import collect_data, normalize_feed_url
+from podvault.data.collection import collect_data, normalize_feed_url, search_apple_podcasts
 from podvault.database.backup import maybe_backup_database, preserve_corrupt_database
 from podvault.database.connection import clean_dataframe_for_sqlite, get_db_connection, is_valid_database
 from podvault.database.queries import table_exists, validate_and_quote_table_name
 from podvault.database.schema import add_download_columns_to_table, add_indexes_to_table, add_podcast_image_url_to_summary
 from podvault.download.metadata import update_summary
 from podvault.logging_config import setup_logging
+from podvault.services.notify import notify
 from podvault.services.podcasts import NON_PODCAST_TABLES
-from podvault.services.results import FeedResult, ProcessFeedsResult
+from podvault.services.results import FeedResult, PodcastSearchHit, PodcastSearchResult, ProcessFeedsResult
 from podvault.validation import (
     sanitize_podcast_name,
     validate_feed_url,
@@ -44,6 +46,14 @@ _TRACKING_COLUMNS = [
     'status', 'Saved_Path', 'Size', 'File_name', 'custom_title',
     'Checksum', 'checksum_verified_at', 'checksum_status',
 ]
+
+
+def _known_episode_ids(conn, table_name: str) -> set:
+    """Episode ids the podcast already has (none for a podcast's first sync)."""
+    if not table_exists(conn, table_name):
+        return set()
+    safe_table_name = validate_and_quote_table_name(table_name)
+    return {row[0] for row in conn.execute(f"SELECT id FROM {safe_table_name}")}
 
 
 def _preserve_download_state(conn, table_name: str, df: pd.DataFrame) -> pd.DataFrame:
@@ -163,7 +173,50 @@ def _owned_by_other_feed(conn, name: str, rss_feed_url: str) -> bool:
     return bool(row and row[0] and row[0] != rss_feed_url)
 
 
-def process_single_feed(conn, feed_url: str) -> FeedResult:
+def _empty_feed_error(df: pd.DataFrame, suffix: str = '') -> str:
+    """Why `collect_data` came back empty: the feed couldn't be read (with the reason), or it really has no episodes."""
+    reason = df.attrs.get('fetch_error')
+    return f"Couldn't read the feed: {reason}{suffix}" if reason else f"No episodes found in feed{suffix}"
+
+
+def _follow_moved_feed(conn, result: FeedResult, podcast_name: str, old_url: str, new_url: str) -> FeedResult:
+    """
+    The feed announced a new address (<itunes:new-feed-url>): switch the
+    podcast to it and sync from there, keeping its history, schedule and
+    downloads. Anything doubtful leaves the podcast on the old URL (already
+    synced in `result`) and only logs why. One hop per sync.
+    """
+    is_valid, error = validate_feed_url(new_url)  # also refuses private/local addresses
+    if not is_valid:
+        logger.warning(f"'{podcast_name}' says it moved to {new_url!r}, not following: {error}")
+        return result
+    owner = conn.execute(
+        "SELECT name FROM summary WHERE rss_feed_url = ? AND name != ?", (new_url, podcast_name)).fetchone()
+    if owner:
+        logger.warning(f"'{podcast_name}' says it moved to {new_url}, which already belongs to '{owner[0]}'; not following")
+        return result
+    new_df = collect_data(new_url)  # the sync below reuses this download through the RSS cache
+    if new_df.empty:
+        logger.warning(f"'{podcast_name}' says it moved to {new_url}, not following: {_empty_feed_error(new_df)}")
+        return result
+    if new_df.attrs.get('new_feed_url') == old_url:
+        logger.warning(f"'{podcast_name}': {old_url} and {new_url} point at each other; staying on {old_url}")
+        return result
+
+    conn.execute("UPDATE summary SET rss_feed_url = ? WHERE name = ?", (new_url, podcast_name))
+    conn.commit()
+    _replace_in_feeds_file(old_url, new_url)
+    moved = process_single_feed(conn, new_url, follow_moves=False)
+    if moved.success:
+        moved.moved_from = old_url
+        moved.new_episodes += result.new_episodes  # the ones the old address brought in this same sync
+        logger.info(f"'{podcast_name}' moved from {old_url} to {new_url}; following it")
+        notify('feed_moved', 'A podcast moved to a new feed', f"'{podcast_name}' now syncs from {new_url}.",
+               podcast=podcast_name)
+    return moved
+
+
+def process_single_feed(conn, feed_url: str, follow_moves: bool = True) -> FeedResult:
     is_valid, error = validate_feed_url(feed_url)
     if not is_valid:
         return FeedResult(feed_url=feed_url, success=False, skipped=True, error=error)
@@ -173,7 +226,7 @@ def process_single_feed(conn, feed_url: str) -> FeedResult:
         df = collect_data(normalized_url)
 
         if df.empty:
-            return FeedResult(feed_url=feed_url, success=False, error="No episodes found in feed")
+            return FeedResult(feed_url=feed_url, success=False, error=_empty_feed_error(df))
 
         title = df['author'].iloc[0]
         is_valid, error = validate_podcast_name(title)
@@ -182,11 +235,13 @@ def process_single_feed(conn, feed_url: str) -> FeedResult:
 
         rss_feed_url = df.attrs.get('rss_feed_url') if hasattr(df, 'attrs') else None
         podcast_image_url = df.attrs.get('podcast_image_url') if hasattr(df, 'attrs') else None
+        new_url = df.attrs.get('new_feed_url')  # read now: the merge in _preserve_download_state drops attrs
         if not rss_feed_url:
             rss_feed_url = normalized_url
         title = _table_name_for_feed(conn, title, rss_feed_url)
 
         episodes_found = len(df)
+        new_episodes = len(set(df['id']) - _known_episode_ids(conn, title))
         df = _preserve_download_state(conn, title, df)
         df = _combine_with_removed_episodes(conn, title, df)
         df_clean = clean_dataframe_for_sqlite(df)
@@ -194,11 +249,48 @@ def process_single_feed(conn, feed_url: str) -> FeedResult:
         add_indexes_to_table(conn, title)
         update_summary(conn, title, podcast_image_url=podcast_image_url, rss_feed_url=rss_feed_url)
 
-        return FeedResult(feed_url=feed_url, success=True, podcast_name=title, episodes_found=episodes_found)
+        result = FeedResult(feed_url=feed_url, success=True, podcast_name=title,
+                            episodes_found=episodes_found, new_episodes=new_episodes)
+        if follow_moves and new_url and new_url != rss_feed_url:
+            try:
+                return _follow_moved_feed(conn, result, title, rss_feed_url, new_url)
+            except Exception as e:  # the sync itself succeeded; a failed move must not hide that
+                logger.error(f"Couldn't follow '{title}' to {new_url}: {e}")
+        return result
 
     except Exception as e:
         logger.error(f"Error processing feed '{feed_url}': {e}")
         return FeedResult(feed_url=feed_url, success=False, error=str(e))
+
+
+def find_podcasts(term: str) -> PodcastSearchResult:
+    """
+    Search Apple Podcasts' directory by name, so a podcast can be added without
+    knowing its feed URL. Only results with a feed URL PodVault would accept are
+    returned; adding one still goes through the normal add_feed checks.
+    """
+    term = (term or '').strip()
+    result = PodcastSearchResult(term=term)
+    if len(term) < 2:
+        return result
+    try:
+        raw = search_apple_podcasts(term)
+    except (requests.RequestException, ValueError) as e:
+        logger.warning(f"Apple podcast search for {term!r} failed: {e}")
+        result.error = "Couldn't reach Apple's podcast search. Try again later, or paste the feed URL instead."
+        return result
+    for item in raw:
+        feed_url = (item.get('feedUrl') or '').strip()
+        if not feed_url or not validate_feed_url(feed_url)[0]:
+            continue
+        artwork = item.get('artworkUrl100') or item.get('artworkUrl60') or ''
+        result.hits.append(PodcastSearchHit(
+            title=item.get('collectionName') or item.get('trackName') or feed_url,
+            author=item.get('artistName') or '',
+            feed_url=feed_url,
+            artwork_url=artwork if artwork.startswith('https://') else None,
+        ))
+    return result
 
 
 def read_feeds_file(feeds_file: Optional[str] = None) -> List[str]:
@@ -291,14 +383,11 @@ def repoint_feed(
         # Fetch the new feed before changing anything: a typo or a dead URL must leave the old one in place.
         # The sync below reuses this download through the RSS cache.
         try:
-            new_feed_ok = not collect_data(normalized_url).empty
+            new_df = collect_data(normalized_url)
         except Exception as e:
-            return ProcessFeedsResult(error=f"Couldn't read the new feed, nothing was changed: {e}")
-        if not new_feed_ok:
-            # collect_data turns network/parse failures into an empty result too, so don't claim which it was
-            return ProcessFeedsResult(
-                error="Couldn't read any episodes from the new feed (unreachable, not a feed, or empty), nothing was changed."
-            )
+            return ProcessFeedsResult(error=f"Couldn't read the feed: {e}; nothing was changed.")
+        if new_df.empty:
+            return ProcessFeedsResult(error=_empty_feed_error(new_df, "; nothing was changed."))
 
         conn.execute("UPDATE summary SET rss_feed_url = ? WHERE name = ?", (normalized_url, podcast_name))
         conn.commit()

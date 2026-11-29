@@ -17,8 +17,10 @@ class FeedResult:
     success: bool
     podcast_name: Optional[str] = None
     episodes_found: int = 0
+    new_episodes: int = 0  # episodes in the feed that the podcast didn't have before this sync
     error: Optional[str] = None
     skipped: bool = False
+    moved_from: Optional[str] = None  # set when this sync followed the feed's <itunes:new-feed-url> away from this URL
 
 
 @dataclass
@@ -38,7 +40,9 @@ class ProcessFeedsResult:
         if self.error:
             return self.error
         failed = [f"{f.feed_url}: {f.error}" for f in self.feeds if not f.success]
-        message = f"{len(self.feeds) - len(failed)} feed(s) synced"
+        moved = [f"{f.podcast_name} moved to {f.feed_url}" for f in self.feeds if f.moved_from]
+        message = f"{len(self.feeds) - len(failed)} feed(s) synced, {sum(f.new_episodes for f in self.feeds)} new episode(s)"
+        message += f"; {'; '.join(moved)}" if moved else ''
         return message + (f"; failed: {'; '.join(failed)}" if failed else '')
 
 
@@ -214,6 +218,35 @@ class EpisodeInfo:
 
 
 @dataclass
+class PodcastSearchHit:
+    """One result of searching Apple Podcasts' directory by name (1.5.0)."""
+    title: str
+    author: str
+    feed_url: str
+    artwork_url: Optional[str] = None
+
+
+@dataclass
+class PodcastSearchResult:
+    term: str
+    hits: List[PodcastSearchHit] = field(default_factory=list)
+    error: Optional[str] = None
+
+
+@dataclass
+class EpisodeSearchHit:
+    podcast_name: str
+    episode: EpisodeInfo
+
+
+@dataclass
+class EpisodeSearchResult:
+    query: str
+    hits: List[EpisodeSearchHit] = field(default_factory=list)
+    truncated: bool = False  # more matches than the limit
+
+
+@dataclass
 class EpisodeListResult:
     podcast_name: str
     episodes: List[EpisodeInfo] = field(default_factory=list)
@@ -331,6 +364,7 @@ class CheckOutcome:
     podcast_name: str
     success: bool
     episodes_found: int = 0
+    new_episodes: int = 0
     auto_download_triggered: bool = False
     error: Optional[str] = None
 

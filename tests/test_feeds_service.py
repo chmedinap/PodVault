@@ -328,3 +328,33 @@ def test_repoint_feed_to_a_dead_feed_changes_nothing(isolated_env, feed_df_facto
     assert read_feeds_file() == [old_url]
     with get_db_connection(config.DB_PATH) as conn:
         assert conn.execute("SELECT rss_feed_url FROM summary WHERE name = 'my_show'").fetchone()[0] == old_url
+
+
+# --- New-episode counting (1.5.0 T6) ---
+
+def test_new_episodes_counts_only_what_the_podcast_did_not_have(isolated_env, feed_df_factory):
+    url = 'https://example.com/test_podcast.xml'
+    two = [{'id': 'ep-1', 'title': 'One', 'published': '2024-01-01'}, {'id': 'ep-2', 'title': 'Two', 'published': '2024-01-08'}]
+    three = two + [{'id': 'ep-3', 'title': 'Three', 'published': '2024-01-15'}]
+
+    assert _sync(feed_df_factory(episodes=two), url).new_episodes == 2      # first sync: everything is new
+    assert _sync(feed_df_factory(episodes=two), url).new_episodes == 0      # nothing changed
+    result = _sync(feed_df_factory(episodes=three), url)
+    assert (result.new_episodes, result.episodes_found) == (1, 3)           # one episode added to the feed
+    assert _sync(feed_df_factory(episodes=two[:1]), url).new_episodes == 0  # episodes leaving the feed aren't "new"
+
+
+def test_scheduled_sync_message_says_how_many_are_new(isolated_env, feed_df_factory):
+    two = [{'id': 'ep-1', 'title': 'One', 'published': '2024-01-01'}, {'id': 'ep-2', 'title': 'Two', 'published': '2024-01-08'}]
+    with patch('podvault.services.feeds.collect_data', return_value=feed_df_factory(episodes=two)):
+        services.add_feed('https://example.com/test_podcast.xml')
+    services.set_podcast_schedule('test_podcast', interval_hours=6, auto_download=False)
+
+    with patch('podvault.services.feeds.collect_data',
+               return_value=feed_df_factory(episodes=two + [{'id': 'ep-3', 'title': 'Three', 'published': '2024-01-15'}])):
+        outcome = services.run_due_checks().checked[0]
+
+    assert outcome.new_episodes == 1
+    with get_db_connection(config.DB_PATH) as conn:
+        message = conn.execute("SELECT message FROM jobs WHERE job_type = 'scheduled_sync' ORDER BY created_at DESC").fetchone()[0]
+    assert message == '1 new episode(s), 3 in the feed'

@@ -50,10 +50,22 @@ WEB_PASSWORD = os.environ.get('PODVAULT_PASSWORD')
 # form submit must not make PodVault probe your network). Turn on for a feed on your NAS.
 ALLOW_PRIVATE_FEEDS = _env_bool('PODVAULT_ALLOW_PRIVATE_FEEDS', False)
 
+# Notifications (see services/notify.py): a ntfy topic URL and/or a JSON webhook. Both optional.
+NTFY_URL = os.environ.get('PODVAULT_NTFY_URL')
+# Below this much free space on the downloads disk, PodVault warns and doesn't start new downloads (0 = off)
+MIN_FREE_GB = _env_float('PODVAULT_MIN_FREE_GB', 5)
+NTFY_TOKEN = os.environ.get('PODVAULT_NTFY_TOKEN')  # access token for a protected topic on your own ntfy
+WEBHOOK_URL = os.environ.get('PODVAULT_WEBHOOK_URL')
+
 # PodVault's own podcast feeds (Fase 24 — see services/local_feed.py)
 # Public address podcast apps should use, e.g. "https://podvault.example.com"
 # (needed behind a reverse proxy; unset = derived from each request).
 BASE_URL = os.environ.get('PODVAULT_BASE_URL')
+
+# Extra host names the web interface answers to (comma-separated), e.g. "podvault.example.com"
+# behind a reverse proxy. IP addresses, localhost, single-word names and .local/.lan/.home.arpa/
+# .internal names always work; "*" turns the check off. See web/security.py (DNS rebinding).
+ALLOWED_HOSTS = [h.strip().lower().rstrip('.') for h in os.environ.get('PODVAULT_ALLOWED_HOSTS', '').split(',') if h.strip()]
 # Access token for feed URLs when the login is on (apps can't do the browser
 # login). Unset = derived from PODVAULT_PASSWORD, so changing the password
 # also revokes every feed URL handed out before.

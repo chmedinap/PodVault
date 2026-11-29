@@ -29,13 +29,16 @@ from podvault.database.queries import table_exists, validate_and_quote_table_nam
 from podvault.database.schema import add_download_columns_to_table
 from podvault.dates import newest_first, parse_published
 from podvault.download.id3_tags import find_cover_image_path
+from podvault.download.extras import saved_extras
 from podvault.download.utils import AUDIO_MIME_TYPES, get_effective_title
 from podvault.services.podcasts import get_podcast_info
 from podvault.validation import validate_podcast_name
 
 ITUNES_NS = 'http://www.itunes.com/dtds/podcast-1.0.dtd'
 ATOM_NS = 'http://www.w3.org/2005/Atom'
+PODCAST_NS = 'https://podcastindex.org/namespace/1.0'
 ET.register_namespace('itunes', ITUNES_NS)
+ET.register_namespace('podcast', PODCAST_NS)
 ET.register_namespace('atom', ATOM_NS)
 
 
@@ -47,6 +50,7 @@ class FeedUrls:
     audio: Callable[[str, str], str]              # (podcast_name, episode_id) -> audio enclosure
     episode_cover: Callable[[str, str], str]      # (podcast_name, episode_id) -> episode image
     podcast_cover: Callable[[str], str]           # podcast_name -> podcast image
+    extra: Callable[[str, str, str], str]         # (podcast_name, episode_id, suffix) -> transcript/chapters file
 
 
 def podcast_cover_path(podcast_name: str) -> Optional[Path]:
@@ -139,6 +143,11 @@ def build_podcast_feed(podcast_name: str, urls: FeedUrls) -> Optional[str]:
                 _sub(item, 'season', int(float(season_number)), ns=ITUNES_NS)
             except (TypeError, ValueError):
                 pass
+        for extra in saved_extras(audio_path):  # transcripts and chapters archived in 1.5.0
+            attrs = {'url': urls.extra(podcast_name, episode_id, extra.suffix), 'type': extra.media_type}
+            if extra.language:
+                attrs['language'] = extra.language
+            _sub(item, extra.kind, ns=PODCAST_NS, **attrs)
         cover = find_cover_image_path(audio_path, audio_path.parent)
         if cover and not cover.name.startswith('podcast_image.'):  # only episode-specific art
             _sub(item, 'image', ns=ITUNES_NS, href=urls.episode_cover(podcast_name, episode_id))

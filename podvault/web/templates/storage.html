@@ -3,6 +3,7 @@
 {% block topbar_title %}Storage{% endblock %}
 {% block topbar_subtitle %}{{ downloads_folder }}{% endblock %}
 {% block content %}
+{% include '_low_disk_banner.html' %}
 
 <div class="card">
   <div class="row between" style="margin-bottom:14px; flex-wrap:wrap; gap:10px;">
@@ -12,7 +13,7 @@
     </div>
     <div class="row" style="gap:8px;">
       <a href="/export" class="secondary btn-sm" style="text-decoration:none;">Export library</a>
-      <form method="post" action="/verify">
+      <form method="post" action="/verify">{{ csrf_field() }}
         <input type="hidden" name="return_to" value="/storage">
         <button type="submit" class="secondary btn-sm">Verify all files</button>
       </form>
@@ -69,7 +70,7 @@
           {% if verify_result.error %}{{ verify_result.error }}
           {% else %}{{ verify_result.total_missing }} episode(s) marked as downloaded with no file{% endif %}
         </span>
-        <form method="post" action="/verify" class="inline">
+        <form method="post" action="/verify" class="inline">{{ csrf_field() }}
           <input type="hidden" name="return_to" value="/storage">
           <button type="submit" style="background:transparent; border:none; color:var(--warn); font-weight:600; font-size:12px; padding:0;">Verify</button>
         </form>
@@ -100,11 +101,11 @@
           {% else %}{{ id3_job.message }}{% endif %}
         </span>
         <div class="row" style="gap:10px; flex-shrink:0;">
-          <form method="post" action="/storage/id3-check" class="inline">
+          <form method="post" action="/storage/id3-check" class="inline">{{ csrf_field() }}
             <button type="submit" style="background:transparent; border:none; color:var(--muted); font-weight:600; font-size:12px; padding:0;">{{ 'Recheck' if id3_job else 'Check now' }}</button>
           </form>
           {% if id3_job and id3_job.status == 'success' %}
-          <form method="post" action="/storage/id3-retag" class="inline">
+          <form method="post" action="/storage/id3-retag" class="inline">{{ csrf_field() }}
             <button type="submit" style="background:transparent; border:none; color:var(--ok); font-weight:600; font-size:12px; padding:0;">Retag</button>
           </form>
           {% endif %}
@@ -120,7 +121,7 @@
             {% elif integrity_job.status == 'failed' %}error: {{ integrity_job.error }}
             {% else %}{{ integrity_job.message }}{% endif %}
           </span>
-          <form method="post" action="/storage/integrity-check" class="inline">
+          <form method="post" action="/storage/integrity-check" class="inline">{{ csrf_field() }}
             <button type="submit" style="background:transparent; border:none; color:var(--muted); font-weight:600; font-size:12px; padding:0;">{{ 'Recheck' if integrity_job else 'Check now' }}</button>
           </form>
         </div>
@@ -130,7 +131,7 @@
           <div class="muted">{{ c.podcast_name }}/{{ c.episode_id }} — last good {{ c.last_good_label }}</div>
           {% endfor %}
         </div>
-        <form method="post" action="/storage/redownload-corrupt" style="margin-top:8px;">
+        <form method="post" action="/storage/redownload-corrupt" style="margin-top:8px;">{{ csrf_field() }}
           <button type="submit" class="danger btn-sm">Re-download all {{ corrupt_rows|length }}</button>
         </form>
         {% endif %}

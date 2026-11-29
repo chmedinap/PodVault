@@ -27,7 +27,7 @@
 
   {% for row in rows %}
   {% set s = row.schedule %}
-  <form class="schedule-row-form" method="post" action="/podcasts/{{ s.podcast_name }}/schedule">
+  <form class="schedule-row-form" method="post" action="/podcasts/{{ s.podcast_name }}/schedule">{{ csrf_field() }}
     <input type="hidden" name="return_to" value="/schedule">
     <div style="display:grid; grid-template-columns:minmax(160px,1.4fr) minmax(220px,300px) 60px minmax(90px,110px) minmax(90px,110px); gap:12px; padding:12px 16px; border-bottom:1px solid var(--border); align-items:center;">
       <a href="/podcasts/{{ s.podcast_name }}" style="display:flex; align-items:center; gap:11px; min-width:0; color:inherit;">

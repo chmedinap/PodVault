@@ -76,9 +76,10 @@ def _migrate_podcast(
             ))
             continue
 
-        # Only this episode's files (audio, cover, metadata xml share its base name):
+        # Only this episode's files (audio, cover, metadata xml, transcripts, chapters share its base name):
         # a folder can be shared by many episodes, e.g. with a "{podcast_name}/{year}" template.
-        episode_files = [f for f in old_folder.iterdir() if f.is_file() and f.stem == old_file.stem]
+        episode_files = [f for f in old_folder.iterdir()
+                         if f.is_file() and (f.stem == old_file.stem or f.name.startswith(old_file.stem + '.'))]
         clashes = [f.name for f in episode_files if (new_folder / f.name).exists()]
         if clashes:
             moves.append(MigrationMove(

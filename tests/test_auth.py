@@ -5,6 +5,8 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
+from conftest import csrf_data
+
 from podvault import config
 from podvault.web import auth
 from podvault.web.app import app
@@ -89,7 +91,7 @@ def _sign_in(client, remember=True, next_path='/', password='s3cret:with-colon')
     data = {'username': 'admin', 'password': password, 'next': next_path}
     if remember:
         data['remember'] = 'on'
-    return client.post('/login', data=data, follow_redirects=False)
+    return client.post('/login', data=csrf_data(client, data), follow_redirects=False)
 
 
 def test_browser_page_load_redirects_to_login_with_next(client, auth_on):
@@ -169,7 +171,7 @@ def test_already_signed_in_login_page_redirects(client, auth_on):
 
 def test_logout_clears_cookie(client, auth_on):
     _sign_in(client)
-    response = client.post('/logout', follow_redirects=False)
+    response = client.post('/logout', data=csrf_data(client), follow_redirects=False)
     assert response.status_code == 303
     assert response.headers['location'] == '/login?signed_out=1'
     assert client.get('/queue').status_code == 401
@@ -212,7 +214,7 @@ def test_half_configured_login_page_explains(client, monkeypatch):
     page = client.get(redirect.headers['location'])
     assert page.status_code == 500
     assert 'Login is misconfigured' in page.text
-    posted = client.post('/login', data={'username': 'admin', 'password': ''}, follow_redirects=False)
+    posted = client.post('/login', data=csrf_data(client, {'username': 'admin', 'password': ''}), follow_redirects=False)
     assert posted.status_code == 500
     assert 'set-cookie' not in posted.headers
 
@@ -277,7 +279,8 @@ def test_browser_session_renewal_stays_a_browser_session(client, auth_on):
 def test_fresh_session_is_not_rewritten(client, auth_on):
     fresh = _cookie_issued_ago(60)
     client.cookies.set(auth.SESSION_COOKIE, fresh)
-    assert 'set-cookie' not in client.get('/queue').headers
+    # The first page view also issues the CSRF cookie; what must not be rewritten is the session
+    assert auth.SESSION_COOKIE not in client.get('/queue').headers.get('set-cookie', '')
 
 
 def test_repeated_failed_logins_lock_the_client_out(client, auth_on):

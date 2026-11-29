@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Search{% if query %}: {{ query }}{% endif %} - PodVault{% endblock %}
+{% block topbar_title %}Search{% endblock %}
+{% block topbar_subtitle %}{% if query %}“{{ query }}”{% else %}podcasts and episodes{% endif %}{% endblock %}
+{% block content %}
+
+{% if query|length < min_length %}
+<div class="card">
+  <p class="muted" style="margin:0;">Type at least {{ min_length }} characters in the search box to search every episode title and description in your library.</p>
+</div>
+{% else %}
+
+{% if podcasts %}
+<div class="card">
+  <div style="font-size:14px; font-weight:600; margin-bottom:10px;">Podcasts</div>
+  <ul style="margin:0; padding-left:18px; line-height:1.9;">
+    {% for p in podcasts %}
+    <li><a href="/podcasts/{{ p.name }}">{{ p.display_name or p.name }}</a> <span class="muted mono" style="font-size:12px;">{{ p.total_episodes or 0 }} episodes</span></li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="row between" style="margin-bottom:6px;">
+    <div style="font-size:14px; font-weight:600;">Episodes</div>
+    <span class="muted mono" style="font-size:12px;">{{ result.hits|length }}{% if result.truncated %}+ (showing the newest {{ result.hits|length }}){% endif %}</span>
+  </div>
+  {% if not result.hits %}
+  <p class="muted" style="margin:0;">No episode title or description contains “{{ query }}”.</p>
+  {% endif %}
+  {% for hit in result.hits %}
+  {% set ep = hit.episode %}
+  <div class="row" style="gap:14px; padding:10px 0; border-top:1px solid var(--border); align-items:center;">
+    <div class="mono muted" style="font-size:12px; width:84px; flex-shrink:0;">{{ ep.published | published_date if ep.published else '—' }}</div>
+    <div style="flex:1; min-width:0;">
+      <a href="/podcasts/{{ hit.podcast_name }}/episodes/{{ ep.episode_id|urlencode }}" class="ellipsis" style="display:block; font-weight:600;">{{ ep.custom_title or ep.title }}</a>
+      <a href="/podcasts/{{ hit.podcast_name }}" class="muted mono" style="font-size:11.5px;">{{ hit.podcast_name }}</a>
+    </div>
+    <div>
+      {% if ep.status == 'downloaded' %}<span class="chip chip-ok"><span class="chip-dot"></span>downloaded</span>
+      {% elif ep.status == 'missing' %}<span class="chip chip-warn"><span class="chip-dot"></span>missing</span>
+      {% else %}<span class="chip chip-dim"><span class="chip-dot"></span>pending</span>{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% endblock %}

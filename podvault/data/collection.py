@@ -65,8 +65,25 @@ def _evict_cache_entries() -> None:
 
 
 def get_cached_rss_content(rss_url: str) -> Optional[bytes]:
+    """RSS feed content from the cache or the network, or None if it can't be fetched (see `fetch_rss` for why)."""
+    return fetch_rss(rss_url)[0]
+
+
+def _fetch_error_reason(error: requests.RequestException, rss_url: str) -> str:
+    """A short, human-readable reason for a failed feed download (requests' own messages are long)."""
+    if isinstance(error, requests.Timeout):
+        return f"the server didn't answer within {config.DOWNLOAD_TIMEOUT:g} seconds"
+    if isinstance(error, requests.HTTPError) and error.response is not None:
+        return f"the server answered HTTP {error.response.status_code}"
+    if isinstance(error, requests.ConnectionError):
+        return f"couldn't connect to {urlparse(rss_url).hostname or rss_url}"
+    return str(error)
+
+
+def fetch_rss(rss_url: str) -> Tuple[Optional[bytes], Optional[str]]:
     """
     Get RSS feed content from cache or download if not cached or expired.
+    Returns (content, None) on success, (None, reason) on failure.
     
     This function implements an in-memory cache with TTL (time-to-live),
     size limits, and LRU (Least Recently Used) eviction to avoid redundant
@@ -76,14 +93,9 @@ def get_cached_rss_content(rss_url: str) -> Optional[bytes]:
     Parameters:
     rss_url: URL of the RSS feed
     
-    Returns:
-    bytes: RSS feed content, or None if download fails
-    
     Example:
-        >>> content = get_cached_rss_content("https://feeds.example.com/podcast.rss")
-        >>> # First call downloads and caches
-        >>> content = get_cached_rss_content("https://feeds.example.com/podcast.rss")
-        >>> # Second call uses cache (if within TTL)
+        >>> content, error = fetch_rss("https://feeds.example.com/podcast.rss")
+        >>> # First call downloads and caches; a second call within the TTL uses the cache
     """
     global _rss_cache_current_size
     
@@ -91,7 +103,7 @@ def get_cached_rss_content(rss_url: str) -> Optional[bytes]:
     is_valid, error = validate_feed_url(rss_url)
     if not is_valid:
         logger.error(f"Invalid RSS feed URL '{rss_url}': {error}")
-        return None
+        return None, error
     
     current_time = datetime.now()
     
@@ -103,7 +115,7 @@ def get_cached_rss_content(rss_url: str) -> Optional[bytes]:
         
         if current_time - timestamp < _rss_cache_ttl:
             logger.debug(f"Using cached RSS feed: {rss_url} (age: {current_time - timestamp})")
-            return content
+            return content, None
         else:
             # Cache expired, remove it
             logger.debug(f"RSS cache expired for {rss_url}, will re-download")
@@ -125,7 +137,7 @@ def get_cached_rss_content(rss_url: str) -> Optional[bytes]:
             logger.warning(
                 f"RSS feed too large to cache ({content_size:,} bytes > {_rss_cache_max_size_bytes:,} bytes): {rss_url}"
             )
-            return content
+            return content, None
         
         # Cache the content (add to end for LRU)
         _rss_cache[rss_url] = (content, current_time, content_size)
@@ -135,11 +147,11 @@ def get_cached_rss_content(rss_url: str) -> Optional[bytes]:
         # Evict if we went over limits
         _evict_cache_entries()
         
-        return content
+        return content, None
     except requests.RequestException as e:
         logger.error(f"Failed to download RSS feed {rss_url}: {e}")
         logger.debug(traceback.format_exc())
-        return None
+        return None, _fetch_error_reason(e, rss_url)
 
 
 def get_podcast_title(rss_url: str) -> str:
@@ -388,6 +400,19 @@ def get_apple_podcast_info(apple_url: str) -> Tuple[str, str]:
         raise ValueError(f"Failed to get Apple Podcast info: {e}") from e
 
 
+def search_apple_podcasts(term: str, limit: int = 10) -> list:
+    """
+    Raw results of Apple's public podcast search for `term` (each has
+    collectionName, artistName, feedUrl, artworkUrl100...). Raises
+    requests.RequestException if Apple can't be reached.
+    """
+    response = requests.get('https://itunes.apple.com/search',
+                            params={'media': 'podcast', 'entity': 'podcast', 'term': term, 'limit': limit},
+                            timeout=config.DOWNLOAD_TIMEOUT)
+    response.raise_for_status()
+    return response.json().get('results', [])
+
+
 def normalize_feed_url(feed_url: str) -> str:
     """
     Normalize a feed URL by converting Apple Podcast links to RSS feed URLs.
@@ -519,7 +544,11 @@ def get_episode_xml_from_rss(rss_url: str, episode_id: str, episode_title: str =
             logger.warning(f"Could not retrieve RSS feed content from {rss_url}")
             return None
         
-        # Parse the XML
+        # Entity declarations are how "billion laughs" XML bombs work; expat before 2.4 (e.g. macOS's
+        # system Python) has no limit on them. Feeds don't need them, so don't parse such a feed here.
+        if b'<!entity' in rss_content.lower():
+            logger.warning(f"Not parsing {rss_url} for episode metadata: it declares XML entities")
+            return None
         root = ET.fromstring(rss_content)
         
         # Handle namespaces (RSS feeds often use namespaces)
@@ -621,18 +650,14 @@ def collect_data(feed):
     # Use cached RSS content if feed is a URL string
     if isinstance(feed, str) and (feed.startswith('http://') or feed.startswith('https://')):
         # Validate URL before processing
-        is_valid, error = validate_feed_url(feed)
-        if not is_valid:
-            logger.error(f"Invalid feed URL '{feed}': {error}")
-            return pd.DataFrame()
-        
-        rss_content = get_cached_rss_content(feed)
-        if rss_content:
-            # Parse from cached content
-            feed = feedparser.parse(rss_content)
-        else:
-            # Fallback to direct parsing if cache fails
-            feed = feedparser.parse(feed)
+        rss_content, error = fetch_rss(feed)  # validates the URL first
+        if rss_content is None:
+            # No second attempt with feedparser.parse(url): it would download on its own,
+            # following redirects and skipping validate_feed_url (the private-address block)
+            df = pd.DataFrame()
+            df.attrs['fetch_error'] = error
+            return df
+        feed = feedparser.parse(rss_content)
     else:
         # Parse the feed (file path or other)
         feed = feedparser.parse(feed)
@@ -715,6 +740,12 @@ def collect_data(feed):
     
     # Check if feed has entries
     if not feed.entries or len(feed.entries) == 0:
+        if not feed.version:
+            # feedparser leaves `version` empty when the content isn't RSS/Atom (an HTML or error page),
+            # as opposed to a real feed with no episodes yet
+            df = pd.DataFrame()
+            df.attrs['fetch_error'] = "the address doesn't return an RSS feed"
+            return df
         print(f"⚠️  Warning: Feed has no entries. Creating empty DataFrame for '{title}'")
         # Return empty DataFrame with expected columns
         df = pd.DataFrame(columns=['title', 'link', 'published', 'summary', 'id', 'link_direct', 
@@ -884,6 +915,10 @@ def collect_data(feed):
         df.attrs['podcast_image_url'] = podcast_image_url
     if feed_url:
         df.attrs['rss_feed_url'] = feed_url
+    # <itunes:new-feed-url>: the publisher moved the feed (services/feeds.py follows it)
+    new_feed_url = (feed.feed.get('itunes_new-feed-url') or '').strip()
+    if new_feed_url:
+        df.attrs['new_feed_url'] = new_feed_url
     
     return df
 

@@ -24,9 +24,11 @@ from podvault import config, scheduler, services
 from podvault.database import jobs as jobs_db
 from podvault.database.backup import get_backup_dir
 from podvault.database.connection import get_db_connection
+from podvault.download.extras import saved_extra, saved_extras
+from podvault.services.episodes import SEARCH_MIN_LENGTH
 from podvault.download.utils import AUDIO_MIME_TYPES, TEMPLATE_VARIABLES
 from podvault.jobs import get_job_runner
-from podvault.services import local_feed, opml
+from podvault.services import local_feed, notify, opml
 from podvault.services.scheduling import INTERVAL_CHOICES_HOURS
 from podvault.web import auth
 from podvault.web.auth import feed_token
@@ -163,6 +165,7 @@ def _feed_url_builders(request: Request) -> local_feed.FeedUrls:
         audio=lambda name, episode_id: url(f"/podcasts/{quote(name)}/feed/audio", id=episode_id),
         episode_cover=lambda name, episode_id: url(f"/podcasts/{quote(name)}/feed/cover", id=episode_id),
         podcast_cover=lambda name: url(f"/podcasts/{quote(name)}/feed/cover"),
+        extra=lambda name, episode_id, suffix: url(f"/podcasts/{quote(name)}/feed/extra", id=episode_id, file=suffix),
     )
 
 
@@ -177,9 +180,10 @@ def _safe_redirect_target(path: Optional[str], default: str) -> str:
 @router.get("/", response_class=HTMLResponse)
 def dashboard(
     request: Request, msg: Optional[str] = None, ok: Optional[str] = None,
-    filter: str = 'All', q: Optional[str] = None,
+    filter: str = 'All', q: Optional[str] = None, find: Optional[str] = None,
 ):
     result = services.list_podcasts()
+    found = services.find_podcasts(find) if find and find.strip() else None  # "Add podcast" › search by name
     visible_podcasts = _filter_podcasts(result.podcasts, filter, q) if result.success else []
     scheduled_count = sum(1 for p in result.podcasts if p.scheduled)
 
@@ -194,6 +198,8 @@ def dashboard(
         "query": q or '',
         "scheduled_count": scheduled_count,
         "queue_totals": queue_totals,
+        "low_disk_free": services.low_disk(),
+        "found": found,
         "active_nav": "library",
         "msg": msg,
         "ok": ok == '1',
@@ -312,6 +318,20 @@ def repoint_feed(name: str, feed_url: str = Form(...)):
         f"/podcasts/{name}", "Switching to the new feed URL…", ok=True,
         job_id=job_id, action_label="View activity", action_url="/activity",
     )
+
+
+@router.get("/search", response_class=HTMLResponse)
+def search_page(request: Request, q: Optional[str] = None):
+    """Podcasts whose name matches, then episodes across the whole library (1.5.0)."""
+    podcasts = services.list_podcasts()
+    query = (q or '').strip()
+    return templates.TemplateResponse(request, "search.html", {
+        "query": query,
+        "podcasts": _filter_podcasts(podcasts.podcasts, 'All', query) if query and podcasts.success else [],
+        "result": services.search_episodes(query),
+        "min_length": SEARCH_MIN_LENGTH,
+        "active_nav": "library",
+    })
 
 
 @router.get("/schedule", response_class=HTMLResponse)
@@ -484,6 +504,7 @@ def storage_page(request: Request, msg: Optional[str] = None, ok: Optional[str] 
     return templates.TemplateResponse(request, "storage.html", {
         "downloads_folder": config.DOWNLOADS_FOLDER,
         "disk_usage": disk_usage,
+        "low_disk_free": services.low_disk(),
         "largest_podcasts": largest_podcasts,
         "max_podcast_size": max((p.total_size_bytes or 0 for p in largest_podcasts), default=0),
         "verify_result": verify_result,
@@ -624,9 +645,11 @@ def episode_detail(request: Request, name: str, episode_id: str, msg: Optional[s
 
     id3_status_label = {True: 'complete', False: 'incomplete', None: 'not available'}[detail.id3_complete]
 
+    extras = saved_extras(Path(detail.saved_path)) if detail.saved_path else []
     return templates.TemplateResponse(request, "episode_detail.html", {
         "podcast_name": name,
         "episode": detail,
+        "extras": extras,
         "id3_status_label": id3_status_label,
         "active_nav": "library",
         "msg": msg,
@@ -701,6 +724,17 @@ def own_feed_audio(name: str, id: str):
     return _audio_response(info.audio_path)
 
 
+@router.get("/podcasts/{name}/feed/extra")
+def own_feed_extra(name: str, id: str, file: str):
+    """An archived transcript or chapters file (1.5.0). `file` must be one of the suffixes PodVault saves."""
+    info = services.get_playback_info(name, id)
+    extra = saved_extra(Path(info.audio_path), file) if info.success else None
+    if not extra:
+        raise HTTPException(status_code=404, detail="No such transcript or chapters file")
+    # Feed-supplied content served from PodVault's origin: sandboxed, so an HTML transcript can't run scripts here
+    return FileResponse(extra.path, media_type=extra.media_type, headers={'Content-Security-Policy': 'sandbox'})
+
+
 @router.get("/podcasts/{name}/feed/cover")
 def own_feed_cover(name: str, id: Optional[str] = None):
     if id is not None:
@@ -769,6 +803,12 @@ def settings_page(request: Request, msg: Optional[str] = None, ok: Optional[str]
         {'k': 'PODVAULT_BACKUP_DIR', 'v': str(get_backup_dir())},
         {'k': 'PODVAULT_BACKUP_KEEP', 'v': str(config.BACKUP_KEEP)},
         {'k': 'PODVAULT_BACKUP_INTERVAL_HOURS', 'v': str(config.BACKUP_INTERVAL_HOURS)},
+        {'k': 'PODVAULT_ALLOWED_HOSTS', 'v': ', '.join(config.ALLOWED_HOSTS) or 'not set (IP addresses and local names only)'},
+        {'k': 'PODVAULT_ALLOW_PRIVATE_FEEDS', 'v': 'yes' if config.ALLOW_PRIVATE_FEEDS else 'no'},
+        # A ntfy topic or webhook URL works like a password (whoever knows it can read or post): never echo it
+        {'k': 'PODVAULT_NTFY_URL', 'v': 'set' if config.NTFY_URL else 'not set'},
+        {'k': 'PODVAULT_NTFY_TOKEN', 'v': 'set' if config.NTFY_TOKEN else 'not set'},
+        {'k': 'PODVAULT_WEBHOOK_URL', 'v': 'set' if config.WEBHOOK_URL else 'not set'},
     ]
     return templates.TemplateResponse(request, "settings.html", {
         "folder_template": settings.folder_template,
@@ -778,6 +818,7 @@ def settings_page(request: Request, msg: Optional[str] = None, ok: Optional[str]
         "default_folder_template": config.DEFAULT_FOLDER_TEMPLATE,
         "default_filename_template": config.DEFAULT_FILENAME_TEMPLATE,
         "env_rows": env_rows,
+        "notifications_enabled": notify.enabled(),
         "active_nav": "settings",
         "msg": msg,
         "ok": ok == '1',
@@ -790,6 +831,15 @@ def update_settings(folder_template: str = Form(...), filename_template: str = F
     if result.error:
         return _redirect_with_message("/settings", result.error, ok=False)
     return _redirect_with_message("/settings", "Templates updated", ok=True)
+
+
+@router.post("/settings/test-notification")
+def send_test_notification():
+    if not notify.enabled():
+        return _redirect_with_message("/settings", "No notification target set (PODVAULT_NTFY_URL or PODVAULT_WEBHOOK_URL).", ok=False)
+    if notify.notify('test', 'PodVault test notification', 'Notifications from PodVault reach you.'):
+        return _redirect_with_message("/settings", "Test notification sent", ok=True)
+    return _redirect_with_message("/settings", "The test notification couldn't be delivered; the log says why.", ok=False)
 
 
 @router.post("/settings/preview")

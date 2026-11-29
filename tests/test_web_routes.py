@@ -14,6 +14,8 @@ from urllib.parse import parse_qs, urlparse
 
 from fastapi.testclient import TestClient
 
+from conftest import csrf_data
+
 from podvault import services
 from podvault.database import jobs as jobs_db
 from podvault.database.connection import get_db_connection
@@ -86,7 +88,7 @@ def test_add_podcast_runs_as_background_job(isolated_env, feed_df_factory):
         status = _poll_job(client, job_id)
 
     assert status['status'] == 'success'
-    assert status['message'] == '1 feed(s) synced'
+    assert status['message'] == '1 feed(s) synced, 2 new episode(s)'
 
 
 def test_add_podcast_rejects_blank_url(isolated_env):
@@ -606,21 +608,21 @@ def test_cancel_pause_resume_skip_routes_control_the_running_jobs_control(isolat
     job_id, release = _submit_blocking_job()
     client = TestClient(app, follow_redirects=False)
 
-    resp = client.post(f'/jobs/{job_id}/pause', data={'return_to': '/queue'})
+    resp = client.post(f'/jobs/{job_id}/pause', data=csrf_data(client, {'return_to': '/queue'}))
     assert resp.status_code == 303
     assert 'paused' in resp.headers['location'].lower()
     assert get_job_runner().is_paused(job_id)
 
-    resp = client.post(f'/jobs/{job_id}/resume', data={'return_to': '/queue'})
+    resp = client.post(f'/jobs/{job_id}/resume', data=csrf_data(client, {'return_to': '/queue'}))
     assert resp.status_code == 303
     assert 'resumed' in resp.headers['location'].lower()
     assert not get_job_runner().is_paused(job_id)
 
-    resp = client.post(f'/jobs/{job_id}/skip/ep-1', data={'return_to': '/queue'})
+    resp = client.post(f'/jobs/{job_id}/skip/ep-1', data=csrf_data(client, {'return_to': '/queue'}))
     assert resp.status_code == 303
     assert get_job_runner().get_control(job_id).should_skip('ep-1')
 
-    resp = client.post(f'/jobs/{job_id}/cancel', data={'return_to': '/queue'})
+    resp = client.post(f'/jobs/{job_id}/cancel', data=csrf_data(client, {'return_to': '/queue'}))
     assert resp.status_code == 303
     assert 'stopped' in resp.headers['location'].lower()
     assert get_job_runner().get_control(job_id).is_cancelled()
@@ -634,11 +636,11 @@ def test_cancel_pause_resume_skip_routes_control_the_running_jobs_control(isolat
 def test_job_control_routes_report_already_finished_for_unknown_job(isolated_env):
     client = TestClient(app, follow_redirects=False)
     for route in ('cancel', 'pause', 'resume'):
-        resp = client.post(f'/jobs/does-not-exist/{route}')
+        resp = client.post(f'/jobs/does-not-exist/{route}', data=csrf_data(client))
         assert resp.status_code == 303
         assert 'ok=0' in resp.headers['location']
 
-    resp = client.post('/jobs/does-not-exist/skip/ep-1')
+    resp = client.post('/jobs/does-not-exist/skip/ep-1', data=csrf_data(client))
     assert resp.status_code == 303
     assert 'ok=0' in resp.headers['location']
 
@@ -770,7 +772,7 @@ def test_podcast_page_repoints_its_feed_url(isolated_env, feed_df_factory, mock_
     assert 'action="/podcasts/test_podcast/feed-url"' in client.get('/podcasts/test_podcast').text
 
     with patch('podvault.services.feeds.collect_data', return_value=feed_df_factory()):
-        resp = client.post('/podcasts/test_podcast/feed-url', data={'feed_url': 'https://new.example.com/feed.xml'})
+        resp = client.post('/podcasts/test_podcast/feed-url', data=csrf_data(client, {'feed_url': 'https://new.example.com/feed.xml'}))
         assert resp.status_code == 303
         status = _poll_job(client, _job_id_from_redirect(resp.headers['location']))
 

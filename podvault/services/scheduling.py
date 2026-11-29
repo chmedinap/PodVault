@@ -23,6 +23,8 @@ from podvault.jobs import get_job_runner
 from podvault.logging_config import setup_logging
 from podvault.services.downloads import download_all
 from podvault.services.feeds import process_single_feed
+from podvault.services.notify import notify
+from podvault.services.storage import low_disk
 from podvault.services.results import CheckOutcome, CheckRunResult, ScheduleInfo, ScheduleResult
 from podvault.validation import validate_podcast_name
 
@@ -121,6 +123,7 @@ def run_due_checks() -> CheckRunResult:
     scheduler loop.
     """
     db_path = config.DB_PATH
+    disk_low = low_disk() is not None  # also notifies when the disk has just dropped below the threshold
     if not os.path.exists(db_path):
         return CheckRunResult()
 
@@ -148,6 +151,8 @@ def run_due_checks() -> CheckRunResult:
             logger.warning(f"Scheduled check failed for '{name}': {result.error}")
             with get_db_connection(db_path) as conn:
                 jobs_db.mark_job_failed(conn, job_id, result.error or 'unknown error')
+            notify('job_failed', 'Scheduled sync failed', f"'{name}': {result.error or 'unknown error'}",
+                   podcast=name, priority='high')
             outcomes.append(CheckOutcome(podcast_name=name, success=False, error=result.error))
             continue
 
@@ -155,21 +160,26 @@ def run_due_checks() -> CheckRunResult:
         with get_db_connection(db_path) as conn:
             # A long backlog can outlive the check interval; a second job would download the same files
             already_downloading = jobs_db.find_active_job(conn, 'download_all', name) is not None
-        if entry['auto_download'] and not already_downloading:
+        # Low disk: don't queue a job that would only fail (and notify) for every podcast on every pass
+        if entry['auto_download'] and not already_downloading and not disk_low:
             get_job_runner().submit(
                 "download_all", download_all, name,
                 podcast_name=name, require_confirmation=False,
             )
             auto_download_triggered = True
 
-        message = f"{result.episodes_found} episode(s) found"
+        message = f"{result.new_episodes} new episode(s), {result.episodes_found} in the feed"
+        if result.moved_from:
+            message += f" · feed moved to {result.feed_url}"
         if auto_download_triggered:
             message += " · auto-download queued"
+        elif entry['auto_download'] and disk_low:
+            message += " · auto-download skipped: low disk space"
         with get_db_connection(db_path) as conn:
             jobs_db.mark_job_success(conn, job_id, message=message)
 
         outcomes.append(CheckOutcome(
-            podcast_name=name, success=True, episodes_found=result.episodes_found,
+            podcast_name=name, success=True, episodes_found=result.episodes_found, new_episodes=result.new_episodes,
             auto_download_triggered=auto_download_triggered,
         ))
 

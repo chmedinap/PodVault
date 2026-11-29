@@ -80,7 +80,7 @@
     <div class="brand-name">PodVault</div>
   </div>
 
-  <form class="login-card" id="login-form" method="post" action="/login">
+  <form class="login-card" id="login-form" method="post" action="/login">{{ csrf_field() }}
     <div>
       <h1>Sign in</h1>
       <p>Sign in to your library.</p>

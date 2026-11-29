@@ -24,6 +24,7 @@ from podvault.database.queries import validate_and_quote_table_name
 from podvault.database.schema import add_download_columns_to_table
 from podvault.download.id3_tags import id3_tags_complete, update_episode_id3_tags_from_db
 from podvault.download.utils import AUDIO_EXTENSIONS
+from podvault.services.notify import notify
 from podvault.services.podcasts import list_podcast_table_names
 from podvault.services.results import DiskUsage
 
@@ -31,6 +32,43 @@ _AUDIO_EXTENSIONS = AUDIO_EXTENSIONS
 _ART_METADATA_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.gif', '.webp', '.xml'}
 
 ProgressCallback = Callable[[int, int, Optional[str]], None]
+
+
+_GB = 1024 ** 3
+_low_disk_notified = False  # one notification per drop below the threshold, not one per check
+
+
+def low_disk() -> Optional[int]:
+    """
+    Free bytes on the downloads disk if it's below PODVAULT_MIN_FREE_GB, else
+    None. Cheap (no folder walk, unlike get_disk_usage), so it runs before
+    every download and on every scheduler pass; notifies once each time the
+    free space drops below the threshold.
+    """
+    global _low_disk_notified
+    if config.MIN_FREE_GB <= 0:
+        return None
+    path = Path(config.DOWNLOADS_FOLDER).resolve()
+    while not path.exists() and path != path.parent:  # a fresh install: the folder isn't created yet
+        path = path.parent
+    try:
+        free = shutil.disk_usage(path).free
+    except OSError:
+        return None
+    if free >= config.MIN_FREE_GB * _GB:
+        _low_disk_notified = False
+        return None
+    if not _low_disk_notified:
+        _low_disk_notified = True
+        notify('low_disk', 'Low disk space',
+               f"Only {free / _GB:.1f} GB free on the downloads disk (minimum {config.MIN_FREE_GB:g} GB). "
+               "New downloads won't start until there's more space.", priority='high')
+    return free
+
+
+def low_disk_message(free: int) -> str:
+    return (f"Only {free / _GB:.1f} GB free on the downloads disk (minimum {config.MIN_FREE_GB:g} GB, "
+            "PODVAULT_MIN_FREE_GB). Downloads won't start until there's more space.")
 
 
 def get_disk_usage(downloads_folder: Optional[str] = None) -> DiskUsage:

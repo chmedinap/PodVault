@@ -25,6 +25,8 @@ from podvault.database.transactions import (
     validate_transaction_state,
     TransactionError
 )
+from podvault.download.extras import episode_extras
+from podvault.validation import validate_feed_url
 from podvault.download.utils import (
     build_episode_base_filename,
     build_episode_folder_path,
@@ -273,6 +275,26 @@ def _download_to(episode_url: str, file_path: Path) -> None:
             logger.error(f"File system error saving {file_path}: {e}")
             logger.debug(traceback.format_exc())
             raise
+
+
+def _save_episode_extras(episode_xml: str, episode_folder: Path, base_filename: str) -> int:
+    """
+    Download the transcripts and chapters the episode offers (download/extras.py)
+    next to its audio. Feed-supplied URLs, so they pass validate_feed_url (no
+    private addresses). A failure is only logged: the episode stays downloaded.
+    """
+    saved = 0
+    for url, suffix in episode_extras(episode_xml):
+        is_valid, error = validate_feed_url(url)
+        if not is_valid:
+            logger.warning(f"Skipping {url} for {base_filename}: {error}")
+            continue
+        try:
+            _download_with_retry(url, episode_folder / f"{base_filename}{suffix}")
+            saved += 1
+        except Exception as e:
+            logger.warning(f"Couldn't download {url} for {base_filename}: {e}")
+    return saved
 
 
 def download_all_episodes(
@@ -621,6 +643,7 @@ def download_all_episodes(
                             f.write('</rss>\n')
                         pbar.write(f"  📄 Episode metadata XML saved: {metadata_path}")
                         logger.info(f"Successfully saved episode metadata XML to {metadata_path}")
+                        _save_episode_extras(episode_xml, episode_folder, base_filename)
                     else:
                         logger.warning(f"Could not extract XML metadata for episode {episode_id} (title: {episode_title})")
                         pbar.write(f"  ⚠️  Could not extract XML metadata for this episode")
@@ -1086,6 +1109,7 @@ def download_one_episode(
                                 f.write('    ' + line + '\n')
                         f.write('  </channel>\n</rss>\n')
                     print(f"  📄 Episode metadata XML saved: {metadata_path}")
+                    _save_episode_extras(episode_xml, episode_folder, base_filename)
                 else:
                     logger.warning(f"Could not extract XML metadata for episode {episode_id}")
             except Exception as e:

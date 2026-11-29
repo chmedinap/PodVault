@@ -1,0 +1,8 @@
+{# Shown on the Library and Storage pages when free space is below PODVAULT_MIN_FREE_GB (services.low_disk). #}
+{% if low_disk_free is not none %}
+<div class="card" role="alert" style="border-color:var(--warn); background:var(--warn-bg); color:var(--text);">
+  <strong style="color:var(--warn);">Low disk space:</strong>
+  only {{ low_disk_free|filesize }} free on the downloads disk, below the {{ min_free_gb() }} GB minimum.
+  New downloads won't start until there's more space (<code>PODVAULT_MIN_FREE_GB</code>).
+</div>
+{% endif %}

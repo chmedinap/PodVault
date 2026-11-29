@@ -111,10 +111,11 @@ class JobRunner:
         with get_db_connection(self.db_path) as conn:
             jobs_db.create_job(conn, job_id, job_type, podcast_name=podcast_name)
 
-        self._executor.submit(self._run, job_id, target, args, kwargs, control)
+        self._executor.submit(self._run, job_id, target, args, kwargs, control, job_type, podcast_name)
         return job_id
 
-    def _run(self, job_id: str, target: Callable[..., Any], args: tuple, kwargs: dict, control: JobControl) -> None:
+    def _run(self, job_id: str, target: Callable[..., Any], args: tuple, kwargs: dict, control: JobControl,
+             job_type: str = '', podcast_name: Optional[str] = None) -> None:
         with get_db_connection(self.db_path) as conn:
             jobs_db.mark_job_running(conn, job_id)
 
@@ -122,24 +123,31 @@ class JobRunner:
             with get_db_connection(self.db_path) as conn:
                 jobs_db.update_job_progress(conn, job_id, current, total, message)
 
+        result, error = None, None
         try:
             result = target(*args, progress_callback=progress_callback, job_control=control, **kwargs)
             with get_db_connection(self.db_path) as conn:
                 if control.is_cancelled():
                     jobs_db.mark_job_failed(conn, job_id, "Cancelled by user")
+                    return  # the user did it: nothing to notify
                 elif getattr(result, 'success', True) is False:
                     # Services report failure in their result rather than raising; don't show it as done
-                    jobs_db.mark_job_failed(conn, job_id, str(result))
+                    error = str(result)
+                    jobs_db.mark_job_failed(conn, job_id, error)
                 else:
                     jobs_db.mark_job_success(conn, job_id, message=str(result) if result is not None else None)
         except Exception as e:
             logger.error(f"Job {job_id} ({target}) failed: {e}")
             logger.debug(traceback.format_exc())
+            error = str(e)
             with get_db_connection(self.db_path) as conn:
-                jobs_db.mark_job_failed(conn, job_id, str(e))
+                jobs_db.mark_job_failed(conn, job_id, error)
         finally:
             with self._controls_lock:
                 self._controls.pop(job_id, None)
+        # After the job's row is final and no connection is held: delivery can take a few seconds
+        from podvault.services.notify import notify_job_outcome  # here: podvault.services imports this module
+        notify_job_outcome(job_type, podcast_name, result, error)
 
     def get_control(self, job_id: str) -> Optional[JobControl]:
         with self._controls_lock:

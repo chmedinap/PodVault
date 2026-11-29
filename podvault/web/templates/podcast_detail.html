@@ -31,10 +31,10 @@
       {% else %}
       <button type="button" disabled>↓ Download all pending</button>
       {% endif %}
-      <form method="post" action="/podcasts/{{ podcast_name }}/download-last" class="inline">
+      <form method="post" action="/podcasts/{{ podcast_name }}/download-last" class="inline">{{ csrf_field() }}
         <button type="submit" class="secondary">Download latest</button>
       </form>
-      <form method="post" action="/podcasts/{{ podcast_name }}/verify" class="inline">
+      <form method="post" action="/podcasts/{{ podcast_name }}/verify" class="inline">{{ csrf_field() }}
         <button type="submit" class="secondary">Verify files</button>
       </form>
       <a href="/podcasts/{{ podcast_name }}/export" class="secondary" style="text-decoration:none;">Export</a>
@@ -47,7 +47,7 @@
                 onclick="var i=document.getElementById('own-feed-url'); i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).then(function(){ this.textContent='Copied'; }.bind(this), function(){ document.execCommand('copy'); });">Copy</button>
       </div>
     </div>
-    <form method="post" action="/podcasts/{{ podcast_name }}/feed-url" style="font-size:12px;">
+    <form method="post" action="/podcasts/{{ podcast_name }}/feed-url" style="font-size:12px;">{{ csrf_field() }}
       <label for="source-feed-url" class="muted">Source feed — if the publisher moved it, paste the new URL to keep this podcast's history and downloads:</label>
       <div class="row" style="gap:6px; margin-top:4px; flex-wrap:nowrap;">
         <input id="source-feed-url" class="mono" type="url" name="feed_url" required
@@ -59,7 +59,7 @@
 
   <div class="card" style="width:262px; flex-shrink:0; margin-bottom:0;">
     <div style="font-size:12.5px; font-weight:600; margin-bottom:10px;">Auto-refresh</div>
-    <form method="post" action="/podcasts/{{ podcast_name }}/schedule">
+    <form method="post" action="/podcasts/{{ podcast_name }}/schedule">{{ csrf_field() }}
       <label class="row" style="gap:8px; margin-bottom:12px; cursor:pointer;">
         <span class="toggle">
           <input type="checkbox" name="auto_download" value="true" {{ 'checked' if schedule.auto_download else '' }}>
@@ -112,7 +112,7 @@
         </div>
       </a>
       <form method="post" action="/podcasts/{{ podcast_name }}/episodes/{{ ep.episode_id }}/rename"
-            class="ep-row-rename-form" data-episode="{{ ep.episode_id }}" style="display:none; gap:6px; margin-top:6px;">
+            class="ep-row-rename-form" data-episode="{{ ep.episode_id }}" style="display:none; gap:6px; margin-top:6px;">{{ csrf_field() }}
         <input type="hidden" name="return_to" value="/podcasts/{{ podcast_name }}?page={{ page }}&ep_filter={{ active_ep_filter }}">
         <input type="text" name="custom_title" value="{{ ep.custom_title or ep.title }}" class="ep-rename-input"
                style="flex:1; min-width:0;" aria-label="New title for {{ ep.custom_title or ep.title }}">
@@ -130,7 +130,7 @@
     <div class="row" style="gap:6px; justify-content:flex-end;">
       <button type="button" class="secondary ep-row-rename-toggle" style="padding:5px 8px; font-size:13px;"
               aria-label="Rename {{ ep.custom_title or ep.title }}" title="Rename">✎</button>
-      <form method="post" action="/podcasts/{{ podcast_name }}/episodes/{{ ep.episode_id }}/redownload" class="inline">
+      <form method="post" action="/podcasts/{{ podcast_name }}/episodes/{{ ep.episode_id }}/redownload" class="inline">{{ csrf_field() }}
         <input type="hidden" name="return_to" value="/podcasts/{{ podcast_name }}?page={{ page }}&ep_filter={{ active_ep_filter }}">
         <button type="submit" class="secondary" style="padding:5px 8px; font-size:13px;"
                 aria-label="{{ 'Re-download this episode' if ep.status == 'downloaded' else 'Download this episode' }}"
@@ -149,7 +149,7 @@
     </div>
     <div class="row" style="justify-content:flex-end; gap:8px;">
       <button type="button" class="secondary" onclick="pfCloseDownloadConfirm()">Cancel</button>
-      <form method="post" action="/podcasts/{{ podcast_name }}/download" class="inline">
+      <form method="post" action="/podcasts/{{ podcast_name }}/download" class="inline">{{ csrf_field() }}
         <button type="submit">Download all</button>
       </form>
     </div>

@@ -29,7 +29,10 @@ from podvault.download.utils import (
     sanitize_filename,
 )
 from podvault.logging_config import setup_logging
-from podvault.services.results import EpisodeDetail, EpisodeInfo, EpisodeListResult, FileOnDisk, RenameResult
+from podvault.services.podcasts import list_podcast_table_names
+from podvault.services.results import (
+    EpisodeDetail, EpisodeInfo, EpisodeListResult, EpisodeSearchHit, EpisodeSearchResult, FileOnDisk, RenameResult,
+)
 from podvault.validation import validate_podcast_name
 
 logger = setup_logging(__name__)
@@ -71,6 +74,43 @@ def list_episodes(podcast_name: str) -> EpisodeListResult:
         ]
 
     return EpisodeListResult(podcast_name=podcast_name, episodes=episodes)
+
+
+SEARCH_MIN_LENGTH = 2
+SEARCH_LIMIT = 100
+
+
+def search_episodes(query: str, limit: int = SEARCH_LIMIT) -> EpisodeSearchResult:
+    """
+    Episodes of every podcast whose title, custom title or description contains
+    `query` (case-insensitive for ASCII; SQLite's LIKE), newest first.
+
+    shortcut: a LIKE scan of each podcast's table — fine for a home library;
+    add an FTS5 index if searches get slow on very large archives.
+    """
+    query = (query or '').strip()
+    result = EpisodeSearchResult(query=query)
+    if len(query) < SEARCH_MIN_LENGTH or not os.path.exists(config.DB_PATH):
+        return result
+    pattern = '%' + query.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
+    hits = []
+    with get_db_connection(config.DB_PATH) as conn:
+        for podcast_name in list_podcast_table_names(conn):
+            add_download_columns_to_table(conn, podcast_name)
+            safe_table_name = validate_and_quote_table_name(podcast_name)
+            columns = {row[1] for row in conn.execute(f"PRAGMA table_info({safe_table_name})")}
+            searched = [c for c in ('title', 'custom_title', 'summary') if c in columns]
+            where = ' OR '.join(f"{c} LIKE ? ESCAPE '\\'" for c in searched)
+            rows = conn.execute(f"""
+                SELECT id, title, custom_title, status, Saved_Path, episode_number, published, Size, in_feed
+                FROM {safe_table_name} WHERE {where}
+            """, [pattern] * len(searched)).fetchall()
+            hits += [EpisodeSearchHit(podcast_name, EpisodeInfo(
+                episode_id=r[0], title=r[1], custom_title=r[2], status=r[3], saved_path=r[4],
+                episode_number=r[5], published=r[6], size_bytes=r[7], in_feed=bool(r[8]))) for r in rows]
+    hits = newest_first(hits, lambda hit: hit.episode.published)
+    result.hits, result.truncated = hits[:limit], len(hits) > limit
+    return result
 
 
 def get_episode(podcast_name: str, episode_id: str) -> EpisodeDetail:

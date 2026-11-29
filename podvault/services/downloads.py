@@ -18,6 +18,7 @@ from podvault.database.queries import table_exists
 from podvault.download.downloader import download_all_episodes, download_last_episode, download_one_episode
 from podvault.services.episodes import list_episodes
 from podvault.services.results import DownloadResult, EpisodeInfo
+from podvault.services.storage import low_disk, low_disk_message
 from podvault.validation import validate_podcast_name
 
 ProgressCallback = Callable[[int, int, str], None]
@@ -46,6 +47,10 @@ def download_all(
     if not os.path.exists(db_path):
         return DownloadResult(success=False, error="Database not found. Process feeds first.")
 
+    free = low_disk()
+    if free is not None:
+        return DownloadResult(success=False, error=low_disk_message(free))
+
     with get_db_connection(db_path) as conn:
         if not table_exists(conn, podcast_name):
             return DownloadResult(success=False, error=f"Podcast '{podcast_name}' not found in database.")
@@ -72,6 +77,10 @@ def download_last(
     db_path = config.DB_PATH
     if not os.path.exists(db_path):
         return DownloadResult(success=False, error="Database not found. Process feeds first.")
+
+    free = low_disk()
+    if free is not None:
+        return DownloadResult(success=False, error=low_disk_message(free))
 
     if job_control is not None and job_control.is_cancelled():
         return DownloadResult(success=False, error="Cancelled before it started.")
@@ -107,6 +116,10 @@ def download_episode(
     db_path = config.DB_PATH
     if not os.path.exists(db_path):
         return DownloadResult(success=False, error="Database not found. Process feeds first.")
+
+    free = low_disk()
+    if free is not None:
+        return DownloadResult(success=False, error=low_disk_message(free))
 
     if job_control is not None and job_control.is_cancelled():
         return DownloadResult(success=False, error="Cancelled before it started.")

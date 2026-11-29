@@ -5,6 +5,8 @@ import re
 from pathlib import Path
 
 from fastapi.templating import Jinja2Templates
+from jinja2 import pass_context
+from markupsafe import Markup, escape
 
 from podvault import __version__, config
 from podvault.dates import format_published
@@ -76,6 +78,23 @@ templates.env.globals['cover_gradient'] = cover_gradient
 # Callables, not values: config is read per render so tests can monkeypatch it
 templates.env.globals['login_enabled'] = login_enabled
 templates.env.globals['login_username'] = lambda: config.WEB_USERNAME or ''
+
+
+@pass_context
+def csrf_token(context) -> str:
+    """This browser's CSRF token (issued by web/security.py's middleware), for the <meta> tag fetch() reads."""
+    return getattr(context['request'].state, 'csrf_token', '')
+
+
+@pass_context
+def csrf_field(context) -> Markup:
+    """The hidden input every POST form carries (web/security.py checks it)."""
+    return Markup(f'<input type="hidden" name="csrf_token" value="{escape(csrf_token(context))}">')
+
+
+templates.env.globals['csrf_token'] = csrf_token
+templates.env.globals['min_free_gb'] = lambda: f'{config.MIN_FREE_GB:g}'
+templates.env.globals['csrf_field'] = csrf_field
 templates.env.filters['filesize'] = format_size
 templates.env.filters['duration'] = format_duration
 templates.env.filters['published_date'] = format_published

@@ -13,7 +13,7 @@
     To reorganize what's already downloaded, use <code>podvault migrate-layout</code> from the CLI.
   </p>
 
-  <form method="post" action="/settings" id="settings-form">
+  <form method="post" action="/settings" id="settings-form">{{ csrf_field() }}
     <div style="margin:14px 0 12px 0;">
       <label class="muted" style="display:block; margin-bottom:6px; font-size:11.5px; font-weight:500;">Folder</label>
       <input type="text" name="folder_template" id="folder_template" class="mono" style="width:100%;" value="{{ folder_template }}">
@@ -56,6 +56,23 @@
 </div>
 
 <div class="card">
+  <div style="font-size:14px; font-weight:600; margin-bottom:8px;">Notifications</div>
+  {% if notifications_enabled %}
+  <p class="muted" style="font-size:12.5px; margin-top:0;">
+    On. PodVault notifies you when episodes are downloaded, a job fails, a feed moves, corrupt files are found or the disk runs low.
+  </p>
+  <form method="post" action="/settings/test-notification">{{ csrf_field() }}
+    <button type="submit" class="secondary btn-sm">Send test notification</button>
+  </form>
+  {% else %}
+  <p class="muted" style="font-size:12.5px; margin:0;">
+    Off. Set <code>PODVAULT_NTFY_URL</code> (a ntfy topic, e.g. <code>https://ntfy.sh/your-random-topic</code>)
+    and/or <code>PODVAULT_WEBHOOK_URL</code> to be told about new downloads, failures, moved feeds, corrupt files and low disk space.
+  </p>
+  {% endif %}
+</div>
+
+<div class="card">
   <div style="font-size:14px; font-weight:600; margin-bottom:12px;">Environment</div>
   <table>
     <tbody>
@@ -86,7 +103,7 @@ async function updatePreview() {
     filename_template: filenameInput.value,
   });
   try {
-    const res = window.podvaultCheckAuth(await fetch('/settings/preview', { method: 'POST', body }));
+    const res = window.podvaultCheckAuth(await fetch('/settings/preview', { method: 'POST', body, headers: window.podvaultCsrfHeaders() }));
     const data = await res.json();
     if (data.error) {
       previewBox.innerHTML = `<p style="color: var(--err); margin:0;">${data.error}</p>`;

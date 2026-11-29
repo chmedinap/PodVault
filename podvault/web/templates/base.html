@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf-token" content="{{ csrf_token() }}">
 <title>{% block title %}PodVault{% endblock %}</title>
 <style>
   @font-face { font-family:'IBM Plex Sans'; src:url('/static/fonts/IBMPlexSans-400.woff2') format('woff2'); font-weight:400; font-style:normal; font-display:swap; }
@@ -259,6 +260,11 @@
     }
     return response;
   };
+  // 1.5.0: background POSTs send the CSRF token from the <meta> tag (web/security.py)
+  window.podvaultCsrfHeaders = function () {
+    var meta = document.querySelector('meta[name="csrf-token"]');
+    return { 'X-CSRF-Token': meta ? meta.content : '' };
+  };
 </script>
 {% block extra_head %}{% endblock %}
 </head>
@@ -296,7 +302,7 @@
     </div>
     <div class="sidebar-spacer"></div>
     {% if login_enabled() %}
-    <form class="sidebar-account" method="post" action="/logout">
+    <form class="sidebar-account" method="post" action="/logout">{{ csrf_field() }}
       <span class="sidebar-account-label" title="Signed in as {{ login_username() }}">{{ login_username() }} · v{{ app_version }}</span>
       <button type="submit">Sign out</button>
     </form>
@@ -313,9 +319,9 @@
         <span class="topbar-subtitle">{% block topbar_subtitle %}{% endblock %}</span>
       </div>
       <div class="topbar-spacer"></div>
-      <form class="topbar-search" action="/" method="get">
+      <form class="topbar-search" action="/search" method="get" role="search">
         <span class="topbar-search-icon">⌕</span>
-        <input type="search" name="q" placeholder="Search podcasts" value="{{ query or '' }}">
+        <input type="search" name="q" placeholder="Search podcasts and episodes" aria-label="Search podcasts and episodes" value="{{ query or '' }}">
       </form>
       <a href="/#add-podcast" class="btn">+ Add podcast</a>
     </div>
@@ -427,9 +433,34 @@ function pfFormatTime(seconds) {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+// 1.5.0: remember where each episode was left, per browser. Storage can be blocked (private window,
+// cleared site data): every access is guarded and the player then simply starts from the beginning.
+const PF_RESUME_MIN = 5;      // don't remember the first few seconds
+const PF_RESUME_TAIL = 15;    // within this of the end counts as finished
+let pfLastSaved = 0;
+function pfPositionKey(podcast, episode) { return 'podvault:position:' + podcast + '/' + episode; }
+function pfSavePosition() {
+  if (!pfCurrentEpisodeId || !playerAudio.duration || isNaN(playerAudio.duration)) return;
+  const key = pfPositionKey(pfCurrentPodcast, pfCurrentEpisodeId);
+  try {
+    if (playerAudio.ended || playerAudio.duration - playerAudio.currentTime < PF_RESUME_TAIL) localStorage.removeItem(key);
+    else if (playerAudio.currentTime > PF_RESUME_MIN) localStorage.setItem(key, String(Math.floor(playerAudio.currentTime)));
+  } catch (e) { /* storage unavailable: nothing to remember */ }
+}
+function pfSavedPosition(podcast, episode) {
+  try { return parseFloat(localStorage.getItem(pfPositionKey(podcast, episode))) || 0; } catch (e) { return 0; }
+}
+
 function pfPlayEpisode(podcast, episode, title) {
+  pfSavePosition();  // the episode being left
   pfCurrentPodcast = podcast;
   pfCurrentEpisodeId = episode;
+  const resumeAt = pfSavedPosition(podcast, episode);
+  if (resumeAt) {
+    playerAudio.addEventListener('loadedmetadata', function () {
+      if (resumeAt < playerAudio.duration - PF_RESUME_TAIL) playerAudio.currentTime = resumeAt;
+    }, { once: true });
+  }
   playerAudio.src = `/podcasts/${encodeURIComponent(podcast)}/episodes/${encodeURIComponent(episode)}/audio`;
   playerCover.src = `/podcasts/${encodeURIComponent(podcast)}/episodes/${encodeURIComponent(episode)}/cover`;
   playerCover.style.display = '';
@@ -460,7 +491,12 @@ playerToggle.addEventListener('click', function () {
   if (playerAudio.paused) playerAudio.play(); else playerAudio.pause();
 });
 playerAudio.addEventListener('play', function () { playerToggle.textContent = '⏸'; });
-playerAudio.addEventListener('pause', function () { playerToggle.textContent = '▶'; });
+playerAudio.addEventListener('pause', function () { playerToggle.textContent = '▶'; pfSavePosition(); });
+playerAudio.addEventListener('ended', pfSavePosition);
+playerAudio.addEventListener('timeupdate', function () {
+  if (Date.now() - pfLastSaved > 5000) { pfLastSaved = Date.now(); pfSavePosition(); }
+});
+window.addEventListener('pagehide', pfSavePosition);  // leaving the page stops the player
 {% if login_enabled() %}
 // <audio> doesn't expose the HTTP status, so on a load error ask a cheap endpoint whether the session is gone
 playerAudio.addEventListener('error', function () {
@@ -594,7 +630,7 @@ playerSeek.addEventListener('click', function (event) {
 
   jobStripCancel.addEventListener('click', function () {
     if (!activeJobId) return;
-    fetch('/jobs/' + activeJobId + '/cancel', { method: 'POST' }).then(window.podvaultCheckAuth).then(pollJob);
+    fetch('/jobs/' + activeJobId + '/cancel', { method: 'POST', headers: window.podvaultCsrfHeaders() }).then(window.podvaultCheckAuth).then(pollJob);
   });
   jobStripDismiss.addEventListener('click', function () {
     jobStripDismissed = true;
