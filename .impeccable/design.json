@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-29T18:59:23+00:00",
+  "generatedAt": "2026-11-29T21:08:26+00:00",
   "title": "Design System: PodVault (app)",
   "extensions": {
     "colorMeta": {
@@ -157,14 +157,14 @@
       "text-dim": {
         "role": "neutral",
         "displayName": "Text Dim",
-        "canonical": "#6b727d",
+        "canonical": "#8a919c",
         "tonalRamp": [
-          "#252628",
+          "#242628",
           "#3c3f43",
-          "#54585f",
-          "#6a717b",
-          "#848a95",
-          "#a8acb2",
+          "#53585f",
+          "#6a717c",
+          "#838a95",
+          "#a8acb3",
           "#c9cbcf",
           "#ecedee"
         ]
@@ -172,16 +172,16 @@
       "text-faint": {
         "role": "neutral",
         "displayName": "Text Faint",
-        "canonical": "#565d68",
+        "canonical": "#7b828d",
         "tonalRamp": [
-          "#242628",
-          "#3c3f44",
-          "#525860",
-          "#69707d",
-          "#828a96",
-          "#a7acb3",
-          "#c9cbcf",
-          "#ecedee"
+          "#252628",
+          "#3c3f43",
+          "#54585f",
+          "#6b717b",
+          "#848a94",
+          "#a9acb2",
+          "#cacbce",
+          "#ededee"
         ]
       },
       "signal-blue": {
@@ -383,7 +383,7 @@
       "refersTo": "chip-ok",
       "description": "Archive state in words and color.",
       "html": "<span class=\"ds-chip ds-ok\"><i></i>Downloaded</span> <span class=\"ds-chip ds-warn\"><i></i>Missing</span> <span class=\"ds-chip ds-err\"><i></i>Corrupt</span>",
-      "css": ".ds-chip{font-family:'IBM Plex Mono',ui-monospace,monospace;display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:99px;font-size:11.5px;font-weight:600}.ds-chip i{width:5px;height:5px;border-radius:99px;background:currentColor}.ds-ok{background:rgba(63,178,127,0.14);color:#3fb27f}.ds-warn{background:rgba(224,161,58,0.14);color:#e0a13a}.ds-err{background:rgba(224,82,74,0.14);color:#e0524a}"
+      "css": ".ds-chip{font-family:'IBM Plex Mono',ui-monospace,monospace;display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:99px;font-size:12px;font-weight:600}.ds-chip i{width:5px;height:5px;border-radius:99px;background:currentColor}.ds-ok{background:rgba(63,178,127,0.14);color:#3fb27f}.ds-warn{background:rgba(224,161,58,0.14);color:#e0a13a}.ds-err{background:rgba(224,82,74,0.14);color:#e0524a}"
     },
     {
       "name": "Stat Card",
@@ -391,7 +391,7 @@
       "refersTo": "stat-card",
       "description": "Library and Storage summary numbers.",
       "html": "<div class=\"ds-stat\"><div class=\"ds-stat-label\">Episodes archived</div><div class=\"ds-stat-value\">1,284</div><div class=\"ds-stat-hint\">across 23 podcasts</div></div>",
-      "css": ".ds-stat{font-family:'IBM Plex Sans',-apple-system,sans-serif;background:#14171c;border:1px solid #1f242c;border-radius:12px;padding:16px;width:200px;color:#e9ebee}.ds-stat-label{font-size:11.5px;letter-spacing:0.06em;text-transform:uppercase;color:#6b727d;font-weight:600}.ds-stat-value{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:26px;margin-top:6px;letter-spacing:-0.02em;color:#3fb27f}.ds-stat-hint{font-size:12px;color:#6b727d;margin-top:2px}"
+      "css": ".ds-stat{font-family:'IBM Plex Sans',-apple-system,sans-serif;background:#14171c;border:1px solid #1f242c;border-radius:12px;padding:16px;width:200px;color:#e9ebee}.ds-stat-label{font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:#8a919c;font-weight:600}.ds-stat-value{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:26px;margin-top:6px;letter-spacing:-0.02em;color:#3fb27f}.ds-stat-hint{font-size:12px;color:#8a919c;margin-top:2px}"
     },
     {
       "name": "Player Bar",
@@ -399,18 +399,18 @@
       "refersTo": "",
       "description": "Fixed bottom player shared by every page.",
       "html": "<div class=\"ds-player\"><div class=\"ds-cover\"></div><div class=\"ds-info\"><div class=\"ds-t\">Episode 212</div><div class=\"ds-p\">planet_money</div></div><button class=\"ds-play\" aria-label=\"Play\">▶</button><span class=\"ds-time\">12:04</span><div class=\"ds-seek\"><div></div></div><span class=\"ds-time\">-18:22</span></div>",
-      "css": ".ds-player{font-family:'IBM Plex Sans',-apple-system,sans-serif;display:flex;align-items:center;gap:14px;background:rgba(16,19,24,0.97);border-top:1px solid #262b35;padding:12px 20px;color:#e9ebee;width:640px}.ds-cover{width:48px;height:48px;border-radius:9px;background:repeating-linear-gradient(135deg,oklch(0.44 0.065 220) 0 11px,oklch(0.31 0.055 220) 11px 22px)}.ds-t{font-size:12.5px;font-weight:600}.ds-p,.ds-time{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;color:#6b727d}.ds-play{width:34px;height:34px;border-radius:99px;background:#5b8def;color:#0a0c10;border:none;cursor:pointer}.ds-play:hover{background:#7aa4f5}.ds-play:focus-visible{outline:2px solid #5b8def;outline-offset:2px}.ds-seek{flex:1;height:4px;border-radius:99px;background:#252a33;position:relative}.ds-seek div{position:absolute;inset:0 60% 0 0;background:#5b8def;border-radius:99px}"
+      "css": ".ds-player{font-family:'IBM Plex Sans',-apple-system,sans-serif;display:flex;align-items:center;gap:14px;background:rgba(16,19,24,0.97);border-top:1px solid #262b35;padding:12px 20px;color:#e9ebee;width:640px}.ds-cover{width:48px;height:48px;border-radius:9px;background:repeating-linear-gradient(135deg,oklch(0.44 0.065 220) 0 11px,oklch(0.31 0.055 220) 11px 22px)}.ds-t{font-size:12.5px;font-weight:600}.ds-p,.ds-time{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;color:#8a919c}.ds-play{width:34px;height:34px;border-radius:99px;background:#5b8def;color:#0a0c10;border:none;cursor:pointer}.ds-play:hover{background:#7aa4f5}.ds-play:focus-visible{outline:2px solid #5b8def;outline-offset:2px}.ds-seek{flex:1;height:4px;border-radius:99px;background:#252a33;position:relative}.ds-seek div{position:absolute;inset:0 60% 0 0;background:#5b8def;border-radius:99px}"
     }
   ],
   "narrative": {
     "northStar": "The Archive Console",
-    "overview": "**Creative North Star: \"The Archive Console\"**\n\nPodVault's interface is a calm operator's console for an archive that mostly runs by itself. The user arrives occasionally, scans what changed, fixes what needs fixing, and leaves. So the screen is dense, legible and status-first: every surface answers \"is my archive complete and intact?\" before it offers anything else.\n\nThe world is a single dark theme built from near-black blue-grey panels separated by hairlines, not shadows. One blue accent marks what you can act on and where you are. Green, amber and red are reserved for archive state (archived, needs attention, failed). IBM Plex Sans carries the interface; IBM Plex Mono carries facts: versions, sizes, durations, counts, paths, URLs.\n\nThis is an Operate surface. Ambition shows as precision: consistent controls, predictable placement, honest status. Every change must keep the UI working end to end on desktop and on phones (sidebar collapses under 860px), with keyboard focus visible everywhere. The app is server-rendered Jinja with full page reloads and small vanilla scripts; design within that.",
+    "overview": "**Creative North Star: \"The Archive Console\"**\n\nPodVault's interface is a calm operator's console for an archive that mostly runs by itself. The user arrives occasionally, scans what changed, fixes what needs fixing, and leaves. So the screen is dense, legible and status-first: every surface answers \"is my archive complete and intact?\" before it offers anything else.\n\nThe world is a single dark theme built from near-black blue-grey panels separated by hairlines, not shadows. One blue accent marks what you can act on and where you are. Green, amber and red are reserved for archive state (archived, needs attention, failed). IBM Plex Sans carries the interface; IBM Plex Mono carries facts: versions, sizes, durations, counts, paths, URLs.\n\nThis is an Operate surface. Ambition shows as precision: consistent controls, predictable placement, honest status. Every change must keep the UI working end to end on desktop and on phones (layouts restack under 860px), with keyboard focus visible everywhere. The app is server-rendered Jinja with full page reloads and small vanilla scripts; design within that.",
     "keyCharacteristics": [
       "Dark only; no light theme exists.",
       "Hairline-separated flat panels; shadows only on floating elements.",
       "One action color (blue), three state colors (green, amber, red), one extra (violet) for secondary categories.",
       "Plex Sans for UI, Plex Mono for data.",
-      "Compact sizes (11–15px UI text) tuned for scanning lists of many podcasts and episodes.",
+      "Compact sizes (12–15px UI text) tuned for scanning lists of many podcasts and episodes.",
       "Text glyphs (▦ ↓ ◴ ◷ ▤ ⚙ ▶ ⏸ ✕ ✓) instead of an icon library."
     ],
     "rules": [
@@ -423,6 +423,11 @@
         "name": "The Tint Not Fill Rule",
         "body": "Status chips, flashes, active pills and the active nav item use the 14% tint of their color with full-strength text. Solid fills are only for the primary button and the play button.",
         "section": "colors"
+      },
+      {
+        "name": "The 12px Floor Rule",
+        "body": "No text below 12px, however secondary.",
+        "section": "typography"
       },
       {
         "name": "The Mono Means Machine Rule",
@@ -440,12 +445,14 @@
       "Do test every UI change on desktop and at phone width (under 860px), with keyboard only, and with the player bar and a toast open.",
       "Do add `{{ csrf_field() }}` to every new POST form and `window.podvaultCsrfHeaders()` to every background POST.",
       "Do show state in words plus color (chip text, toast message), never color alone.",
-      "Do use Plex Mono for values and Plex Sans for everything else."
+      "Do use Plex Mono for values and Plex Sans for everything else.",
+      "Do put anything that replaces or deletes archived data behind a confirm dialog, and enforce it on the server too.",
+      "Do build new list rows as grids with named areas so the phone layout can restack them."
     ],
     "donts": [
       "Don't add a light theme, a JS framework or an icon font; the app is dark, server-rendered and uses text glyphs.",
       "Don't use green, amber or red for anything but archive state.",
-      "Don't use text-dim for body text or text-faint for anything a user must read (3.7:1 and 2.7:1 on panel).",
+      "Don't go below 12px or below 4.5:1 for any text, and don't hide an input with `display:none` (it leaves the tab order); use `.visually-hidden`.",
       "Don't add shadows to cards or panels.",
       "Don't fill a button solid red; destructive actions are outlined."
     ]

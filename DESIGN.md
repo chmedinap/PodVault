@@ -12,8 +12,8 @@ colors:
   code-well: "#161a21"
   text: "#e9ebee"
   text-muted: "#9aa1ab"
-  text-dim: "#6b727d"
-  text-faint: "#565d68"
+  text-dim: "#8a919c"
+  text-faint: "#7b828d"
   signal-blue: "#5b8def"
   signal-blue-hover: "#7aa4f5"
   signal-blue-tint: "rgba(91,141,239,0.14)"
@@ -47,7 +47,7 @@ typography:
     fontWeight: 400
   label:
     fontFamily: "IBM Plex Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
-    fontSize: "11.5px"
+    fontSize: "12px"
     fontWeight: 600
     letterSpacing: "0.06em"
   stat:
@@ -57,7 +57,7 @@ typography:
     letterSpacing: "-0.02em"
   data:
     fontFamily: "IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-    fontSize: "11px"
+    fontSize: "12px"
     fontWeight: 400
 rounded:
   code: "4px"
@@ -145,14 +145,14 @@ PodVault's interface is a calm operator's console for an archive that mostly run
 
 The world is a single dark theme built from near-black blue-grey panels separated by hairlines, not shadows. One blue accent marks what you can act on and where you are. Green, amber and red are reserved for archive state (archived, needs attention, failed). IBM Plex Sans carries the interface; IBM Plex Mono carries facts: versions, sizes, durations, counts, paths, URLs.
 
-This is an Operate surface. Ambition shows as precision: consistent controls, predictable placement, honest status. Every change must keep the UI working end to end on desktop and on phones (sidebar collapses under 860px), with keyboard focus visible everywhere. The app is server-rendered Jinja with full page reloads and small vanilla scripts; design within that.
+This is an Operate surface. Ambition shows as precision: consistent controls, predictable placement, honest status. Every change must keep the UI working end to end on desktop and on phones (layouts restack under 860px), with keyboard focus visible everywhere. The app is server-rendered Jinja with full page reloads and small vanilla scripts; design within that.
 
 **Key Characteristics:**
 - Dark only; no light theme exists.
 - Hairline-separated flat panels; shadows only on floating elements.
 - One action color (blue), three state colors (green, amber, red), one extra (violet) for secondary categories.
 - Plex Sans for UI, Plex Mono for data.
-- Compact sizes (11–15px UI text) tuned for scanning lists of many podcasts and episodes.
+- Compact sizes (12–15px UI text) tuned for scanning lists of many podcasts and episodes.
 - Text glyphs (▦ ↓ ◴ ◷ ▤ ⚙ ▶ ⏸ ✕ ✓) instead of an icon library.
 
 ## Colors
@@ -177,7 +177,7 @@ A near-black, slightly blue-cool neutral ramp with one saturated blue for action
 - **Row Hover** (row-hover) and nav hover (#171b22): hover backgrounds.
 - **Hairline / Hairline Strong** (hairline, hairline-strong): borders between rows and around cards; the stronger one for inputs, secondary buttons and floating elements.
 - **Input Well / Code Well** (input-well, code-well): recessed backgrounds for fields, progress tracks and inline code.
-- **Text** (text): primary text. **Muted** (text-muted, 6.9:1 on panel): secondary text. **Dim** (text-dim, 3.7:1 on panel): table headers, stat labels, hints. **Faint** (text-faint, 2.7:1): version strings and footer metadata only.
+- **Text** (text): primary text. **Muted** (text-muted, 6.9:1 on panel): secondary text. **Dim** (text-dim, 5.6:1 on panel): table headers, stat labels, hints, placeholders. **Faint** (text-faint, 4.6:1 on panel): version strings, slugs and footer metadata. All three secondary greys pass 4.5:1 on every surface; keep it that way when adding one.
 
 ### Named Rules
 **The State Is Sacred Rule.** Green, amber and red mean archive state and nothing else. Never use them for decoration, branding or emphasis.
@@ -197,9 +197,11 @@ A near-black, slightly blue-cool neutral ramp with one saturated blue for action
 - **Section** (600, 1.05rem): card headings (`h2`).
 - **Body** (400–500, 12.5–13.5px): buttons, nav items, toasts, form text.
 - **Table** (400, 0.9rem): episode and podcast rows; headers are 600, 0.75rem, uppercase, 0.04em, dim.
-- **Label** (600, 11.5px, 0.06em, uppercase): stat labels.
+- **Label** (600, 12px, 0.06em, uppercase): stat labels.
 - **Stat** (mono 400, 26px, -0.02em): big numbers in stat cards, optionally green/amber/blue.
-- **Data** (mono, 10.5–11.5px): versions, durations, sizes, podcast names under episode titles, job details.
+- **Data** (mono, 12px): versions, durations, sizes, slugs, job details.
+
+**The 12px Floor Rule.** No text below 12px, however secondary.
 
 ### Named Rules
 **The Mono Means Machine Rule.** Use Plex Mono for values (numbers, sizes, times, versions, paths, URLs, template variables), never for prose or headings.
@@ -210,7 +212,7 @@ A fixed shell: a 236px sticky sidebar on the left, a 60px sticky translucent top
 
 Grids: stat cards in `repeat(auto-fit, minmax(180px, 1fr))` with 12px gaps; cover cards in `repeat(auto-fill, minmax(224px, 1fr))` with 18px gaps. Rows use flex with 8px gaps and wrap.
 
-Under 860px: the sidebar becomes an off-canvas drawer with a backdrop and a ☰ toggle, the topbar search hides, the cover grid becomes two columns with 12px gaps, content padding drops to 16px, the player bar goes full width, and toasts stretch to 16px from each edge.
+Under 860px: the sidebar becomes an off-canvas drawer (☰, Esc closes) that carries the search field; the topbar search hides; the cover grid becomes two columns; content padding drops to 16px; toasts stretch to 16px from each edge; every control is at least 44px tall. List rows (episodes, schedule, activity, search hits) are CSS grids with named areas that restack into two or three lines instead of shrinking columns. The player becomes one compact bar (cover, title, −15 ▶ +30) over a full-width seek line.
 
 Spacing rhythm is 8 / 12 / 16 / 24px, with 1.25rem between cards.
 
@@ -240,11 +242,11 @@ Gentle, consistent rounding: 4px for inline code, 6px for inputs and small selec
 - **Small:** 6px × 12px, 12.5px text.
 
 ### Chips
-- **Style:** pill-shaped, 11.5px mono, 600 weight, 14% tint background with full-strength text, optional 5px dot in the current color.
+- **Style:** pill-shaped, 12px mono, 600 weight, 14% tint background with full-strength text, optional 5px dot in the current color.
 - **State:** ok, warn, err, dim (neutral), accent, purple.
 
 ### Badges and flashes
-- **Badges:** pill, 0.72rem, 600: downloaded (green), missing (amber), pending (neutral).
+- **Badges:** pill, 12px, 600: downloaded (green), missing (amber), pending (neutral).
 - **Flashes:** 8px radius, tinted background with a 30% border, at the top of content.
 
 ### Cards / Containers
@@ -267,8 +269,11 @@ Gentle, consistent rounding: 4px for inline code, 6px for inputs and small selec
 ### Player bar (signature)
 Fixed to the bottom across the content width: cover (48px, 9px radius), title and podcast in mono, centered transport (⏮ −15 ▶ +30 ⏭) with a 34px round blue play button, a 4px seek bar with a white knob, mono elapsed/remaining times, and a speed toggle (1.0× to 2.0×). It remembers each episode's position per browser.
 
+### Confirm dialogs
+Native `<dialog class="confirm">` (Esc closes, focus starts on the safe choice): panel background, hairline-strong border, 12px radius, float shadow, 55% black backdrop. Title 15px/600, body 13px muted that states what will happen in plain words (sizes, counts), actions right-aligned with the safe choice first. Used for bulk download, replacing an archived copy and removing a podcast.
+
 ### Toast and job strip (signature)
-Floating bottom-right panels with the float shadow. Toasts show ✓/✕/ℹ in the state color and auto-hide after 6s. The job strip shows a pulsing blue dot for a running job, label, mono detail, a 64px progress bar, "View queue" and "Cancel".
+Floating bottom-right panels with the float shadow. Toasts show ✓/✕/ℹ in the state color; success and info hide after 6s, errors are `role="alert"` and stay until dismissed. The job strip shows a pulsing blue dot for a running job, label, mono detail, a 64px progress bar, "View queue" and "Cancel".
 
 ## Do's and Don'ts
 
@@ -278,10 +283,12 @@ Floating bottom-right panels with the float shadow. Toasts show ✓/✕/ℹ in t
 - **Do** add `{{ csrf_field() }}` to every new POST form and `window.podvaultCsrfHeaders()` to every background POST.
 - **Do** show state in words plus color (chip text, toast message), never color alone.
 - **Do** use Plex Mono for values and Plex Sans for everything else.
+- **Do** put anything that replaces or deletes archived data behind a confirm dialog, and enforce it on the server too.
+- **Do** build new list rows as grids with named areas so the phone layout can restack them.
 
 ### Don't:
 - **Don't** add a light theme, a JS framework or an icon font; the app is dark, server-rendered and uses text glyphs.
 - **Don't** use green, amber or red for anything but archive state.
-- **Don't** use text-dim for body text or text-faint for anything a user must read (3.7:1 and 2.7:1 on panel).
+- **Don't** go below 12px or below 4.5:1 for any text, and don't hide an input with `display:none` (it leaves the tab order); use `.visually-hidden`.
 - **Don't** add shadows to cards or panels.
 - **Don't** fill a button solid red; destructive actions are outlined.

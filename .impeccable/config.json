@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "podvault/web/templates/base.html"
+        ],
+        "createdAt": "2026-11-29T21:09:49.619Z",
+        "reason": "Claude (agent) decided: the only <img> in base.html is #player-cover, whose src the player script sets when an episode plays (bar hidden until then); verified in Chrome"
+      }
+    ]
+  }
+}

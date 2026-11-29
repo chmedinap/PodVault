@@ -877,6 +877,18 @@ Version 1.5.0; the decisions, alternatives and risks are in ROADMAP.md, Phase 28
 
 **Player.** `base.html` keeps each episode's position in `localStorage` (every 5 s, on pause, on `pagehide`) and resumes from it; within 15 s of the end counts as finished. Every storage access is guarded, so a blocked storage only means no resume.
 
+## UI Repair and Archive Protection (Fase 29, unreleased)
+
+The decisions are in ROADMAP.md, Phase 29.
+
+**Removing a podcast.** `services.remove_podcast(name, delete_files)` (in `services/feeds.py`, next to the `feeds.txt` helpers) refuses internal tables, unknown names and podcasts with a pending/running job; it calls `backup_database()` (not the interval-gated `maybe_…`) right before `DROP TABLE`, deletes the `summary` row and removes the feed's lines with `_replace_in_feeds_file(url, None)`. `_delete_episode_files` uses the same base-name rule as `migrate-layout` and only acts on folders under `config.DOWNLOADS_FOLDER`; it removes empty folders bottom-up, stopping at the downloads root. Route: `POST /podcasts/{name}/remove` (`delete_files` checkbox).
+
+**Duplicate check on add.** `add_feed(refuse_same_title=True)` runs `_same_title_podcast()`: it fetches the feed (the sync then reuses it through the RSS cache), computes the table name the sync would use (`_podcast_title`, shared with `process_single_feed`) and asks `_owned_by_other_feed`. Any error there returns None, so the sync reports feed problems as before.
+
+**Re-download guard.** `POST /podcasts/{name}/episodes/{id}/redownload` needs `replace=true` when the episode is downloaded and its checksum isn't `corrupt`.
+
+**UI structure.** List rows use classes with CSS grid areas (`.ep-row`, `.sched-grid`, `.activity-row`, `.search-hit`) instead of inline grid templates, so the 860 px media query in `base.html` can restack them. Confirm dialogs are `<dialog class="confirm">`, opened by any `[data-open-dialog=id]` and closed by `[data-close-dialog]` (script in `base.html`). The player's seek bar is a range input (0–1000) whose fill comes from the `--seek` custom property. The template filter `episode_number` turns `"693.0"` into `693`.
+
 ## Deployment (Docker)
 
 `Dockerfile` builds a single `python:3.11-slim` image running `podvault serve --host 0.0.0.0`; `docker-compose.yml` maps one host directory (`./data`) onto `/app/data` in the container. Dependencies come from `requirements.txt` (exact versions, audited with `pip-audit`; regenerate it before a release), installed in their own cached layer, then the app with `--no-deps` and a `pip check`. There's no separate worker container — the same in-process `JobRunner` (Fase 0) that backs local usage runs inside the single container, which is enough for a single-user app with at most a couple of concurrent downloads.
