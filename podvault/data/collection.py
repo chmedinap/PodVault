@@ -26,7 +26,7 @@ logger = setup_logging(__name__)
 # RSS Feed Cache
 # Structure: OrderedDict for LRU eviction: {rss_url: (content_bytes, timestamp, size_bytes)}
 # Using OrderedDict to maintain insertion order for LRU eviction
-_rss_cache: OrderedDict[str, Tuple[bytes, datetime, int]] = OrderedDict()
+_rss_cache: "OrderedDict[str, Tuple[bytes, datetime, int]]" = OrderedDict()
 _rss_cache_ttl = timedelta(hours=config.RSS_CACHE_TTL_HOURS)
 _rss_cache_max_entries = config.RSS_CACHE_MAX_ENTRIES
 _rss_cache_max_size_bytes = config.RSS_CACHE_MAX_SIZE_MB * 1024 * 1024  # Convert MB to bytes

@@ -1,0 +1,48 @@
+# Runs the test suite and smoke-tests the Docker image on every push and pull request.
+# A release is only built and pushed to Docker Hub from a commit where this is green (see RELEASING.md).
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pinned:
+    # Same Python and exact dependency versions as the Docker image
+    name: Python 3.11 (requirements.txt)
+    runs-on: ubuntu-latest
+    container: python:3.11-slim
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: pip install -q -r requirements.txt && pip install -q --no-deps . && pip install -q pytest httpx && pip check
+      - run: python -m pytest -q
+
+  oldest:
+    # setup.py says python_requires>=3.8; pip resolves the newest versions that still support it
+    name: Python 3.8 (setup.py ranges)
+    runs-on: ubuntu-latest
+    container: python:3.8-slim
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: pip install -q ".[test]"
+      - run: python -m pytest -q
+
+  image:
+    name: Docker image starts and answers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t podvault:ci .
+      - run: docker run -d --name podvault -p 8000:8000 podvault:ci
+      - name: Wait for /healthz, then load the dashboard
+        run: |
+          for i in $(seq 30); do curl -fsS http://localhost:8000/healthz && break; sleep 1; done
+          curl -fsS -o /dev/null http://localhost:8000/healthz
+          curl -fsS -o /dev/null http://localhost:8000/
+      - if: failure()
+        run: docker logs podvault

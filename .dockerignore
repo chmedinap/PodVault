@@ -21,3 +21,6 @@ feeds.txt
 
 notebook.ipynb
 .ipynb_checkpoints/
+
+# Local-only work plan (never published; also excluded from git)
+tasks/
