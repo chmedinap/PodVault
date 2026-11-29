@@ -23,9 +23,12 @@ This document provides a detailed technical overview of the PodVault application
 17. [Hardening: Web Login, Audio Formats, Database Backups (Fase 23)](#hardening-web-login-audio-formats-database-backups-fase-23)
 18. [OPML and PodVault's Own Feeds (Fase 24)](#opml-and-podvaults-own-feeds-fase-24)
 19. [Date Ordering and Display Fixes (Fase 26)](#date-ordering-and-display-fixes-fase-26)
-20. [Deployment (Docker)](#deployment-docker)
-21. [Security Considerations](#security-considerations)
-22. [User Interfaces](#user-interfaces)
+20. [Reliability Fixes (1.3.2–1.3.3)](#reliability-fixes-132133)
+21. [Review Fixes and Browser Hardening (Fase 27)](#review-fixes-and-browser-hardening-fase-27)
+22. [Self-Maintaining Archive and Definitive CSRF Fix (Fase 28)](#self-maintaining-archive-and-definitive-csrf-fix-fase-28)
+23. [Deployment (Docker)](#deployment-docker)
+24. [Security Considerations](#security-considerations)
+25. [User Interfaces](#user-interfaces)
 
 ## System Overview
 
@@ -354,19 +357,23 @@ Handles database schema evolution and migrations.
 
 Templates are `str.format` only — never `eval` or arbitrary code — and are configured globally (not per-podcast) via `services.settings.update_settings()`, which validates a candidate template against two sample episodes (one with an episode/season number, one without) before saving, so a template that only works for numbered episodes is rejected up front instead of failing later on a real episode that lacks one.
 
+#### Transcripts and Chapters (`extras.py`)
+
+`episode_extras(item_xml)` reads every `<podcast:transcript>` and the `<podcast:chapters>` of one episode's `<item>` XML (the snippet the downloader already extracts for `<base>.xml`; feedparser keeps only an item's *last* transcript). The downloader's `_save_episode_extras()` fetches each one with `_download_with_retry` after the audio, as `<base>.transcript[.<lang>].<ext>` and `<base>.chapters.json`. Feed values never shape a path beyond a whitelisted extension and language pattern, and the URLs go through `validate_feed_url` (no private addresses). `saved_extras()` / `saved_extra()` find them again for the web layer, accepting only the suffixes `episode_extras` can produce (`SAVED_SUFFIX`). See [Fase 28](#self-maintaining-archive-and-definitive-csrf-fix-fase-28).
+
 ### 5. Service Layer (`services/`)
 
 The single place business logic lives, shared by the CLI and the web routes (extracted from `cli.py` in Fase 0). Each module returns plain dataclasses from `services/results.py` (`PodcastInfo`, `EpisodeInfo`, `DownloadResult`, ...) rather than printing, so the same call can back a terminal command, an HTML page, or a background job. `services/__init__.py` re-exports the public functions, so callers use `services.download_all(...)`, `services.verify_files(...)`, etc.
 
 | Module | Responsibility |
 |---|---|
-| `feeds.py` | `add_feed`, `process_feeds_file`, `process_single_feed`; preserves download state and retains removed episodes across re-syncs |
-| `downloads.py` | `download_all` / `download_last` / `download_episode` (single episode), `preview_pending` |
-| `episodes.py` | List/get episodes (incl. on-demand duration + ID3 completeness), `rename_episode` |
+| `feeds.py` | `add_feed`, `process_feeds_file`, `process_single_feed`; preserves download state and retains removed episodes across re-syncs; identifies a podcast by its feed URL; follows `<itunes:new-feed-url>` (`_follow_moved_feed`); `repoint_feed` (manual move); `find_podcasts` (Apple's directory search); counts `new_episodes` |
+| `downloads.py` | `download_all` / `download_last` / `download_episode` (single episode, always a fresh fetch), `redownload_episodes` (paced, for corrupt files), `preview_pending`; every download entry point refuses to start below `PODVAULT_MIN_FREE_GB` |
+| `episodes.py` | List/get episodes (incl. on-demand duration + ID3 completeness), `rename_episode`, `search_episodes` (escaped `LIKE` across every podcast table) |
 | `podcasts.py` | `list_podcasts`, `get_podcast_info`, `get_status` — per-podcast aggregates in one SQL query |
 | `queue.py` | `estimate_progress` — estimated speed/ETA for the Queue page |
 | `scheduling.py` | Per-podcast schedules, `run_due_checks` (called by the scheduler thread) |
-| `storage.py` | Disk usage, ID3-check/retag jobs, local-only (removed-from-feed) episodes |
+| `storage.py` | Disk usage, ID3-check/retag jobs, local-only (removed-from-feed) episodes, `low_disk()` (cheap free-space check, one notification per drop) |
 | `integrity.py` | Checksum re-verification job, `list_corrupt_episodes` |
 | `verification.py` | `verify_files` — mark episodes `missing` when their file is gone |
 | `migration.py` | `migrate_layout` — move existing files to the current naming template (dry run by default) |
@@ -374,7 +381,8 @@ The single place business logic lives, shared by the CLI and the web routes (ext
 | `playback.py` | Resolve audio + cover paths for the web player |
 | `settings.py` | Naming templates: get, validate + update, preview |
 | `opml.py` | OPML export (original feeds, or PodVault's own) and defensive OPML import |
-| `local_feed.py` | PodVault's own RSS feed per podcast, built from downloaded episodes |
+| `local_feed.py` | PodVault's own RSS feed per podcast, built from downloaded episodes (with `podcast:transcript`/`podcast:chapters` for archived files) |
+| `notify.py` | Notifications to ntfy and/or a JSON webhook; `notify_job_outcome` is called by the `JobRunner` |
 
 Every function that can run as a background job accepts `progress_callback=` and `job_control=` keyword arguments (see [Fase 22](#job-control-single-episode-download-and-archive-health-fase-22)).
 
@@ -382,7 +390,8 @@ Every function that can run as a background job accepts `progress_callback=` and
 
 - **`jobs.py`** — `JobRunner` wraps a `ThreadPoolExecutor`, persists every job (type, status, progress, message) to the `jobs` table via `database/jobs.py`, and gives each job a `JobControl` for cancel/pause/resume/skip. `get_job_runner()` returns the process-wide instance.
 - **`scheduler.py`** — one daemon thread that periodically calls `services.scheduling.run_due_checks()`; see [Scheduler (Fase 8)](#scheduler-fase-8).
-- **`web/app.py`** — builds the FastAPI app, installs the optional login middleware (`web/auth.py`), mounts `/static` (self-hosted IBM Plex fonts), includes the login router (`web/login.py`) and the main router, and serves the unauthenticated `/healthz`.
+- **`web/app.py`** — builds the FastAPI app with an app-wide `csrf_protect` dependency, installs the security middleware (`web/security.py`, outermost) and the optional login middleware (`web/auth.py`), mounts `/static` (self-hosted IBM Plex fonts), includes the login router (`web/login.py`) and the main router, and serves the unauthenticated `/healthz`.
+- **`web/security.py`** — browser-facing protection that applies with or without the login: allowed hosts (DNS rebinding), the CSRF token cookie and its check, the cross-site header check, and `X-Frame-Options`/`nosniff` on every response. See [Fase 28](#self-maintaining-archive-and-definitive-csrf-fix-fase-28).
 - **`web/routes.py`** — sync route handlers over the service layer; anything slow is submitted to the `JobRunner` and the handler redirects back with a toast message. Pages: Library (`/`), podcast and episode detail, Queue, Schedule, Activity, Storage, Settings, plus JSON job-status/control endpoints, audio/cover streaming, and export.
 - **`web/templating.py` + `web/templates/`** — Jinja2 environment with size/duration formatting filters; `base.html` holds the shared shell (sidebar, topbar, toast, job strip, player bar) and all CSS/JS — no SPA framework, no build step.
 
@@ -822,7 +831,55 @@ The session cookie (Fase 25) keeps Fase 23's "no session store, no new dependenc
 **Display.** The podcast page's date column showed `published[:10]` of an RFC 822 string (`Wed, 31 Ju`); the template now uses the `published_date` filter and a wider column, and shows `#N` when the feed numbers episodes. Episode descriptions are feed HTML that the template autoescaped into visible tags; the `plain_text` filter (`web/templating.py:html_to_text()`) turns block tags into line breaks, list items into bullets, drops all other tags and decodes entities, and the result is still autoescaped and shown with `white-space:pre-line`. No HTML from a feed is ever rendered as HTML. The Schedule page showed the episode counts where the podcast's name belongs; `ScheduleInfo.display_name` (from `MAX(author_raw)`, the same source the Library uses) and the cover image now fill that row.
 
 
-`Dockerfile` builds a single `python:3.11-slim` image running `podvault serve --host 0.0.0.0`; `docker-compose.yml` maps one host directory (`./data`) onto `/app/data` in the container. There's no separate worker container — the same in-process `JobRunner` (Fase 0) that backs local usage runs inside the single container, which is enough for a single-user app with at most a couple of concurrent downloads.
+## Reliability Fixes (1.3.2–1.3.3)
+
+Found in a full review of the code; no new settings.
+
+**Downloads.** `_download_with_retry` writes `<name>.part` and only `os.replace`s it into place when complete, so an interrupted download never leaves a truncated file that the next run counts as downloaded. `requests.RequestException` is caught before `OSError` (it subclasses it), so a connection dropped mid-stream is retried instead of being treated as a disk error. `download_episode` always fetches again (`force=True`): it backs the "Re-download" action, including for corrupt files, which `download_all` would keep.
+
+**Feed identity.** A podcast is its feed URL, not its title (`_table_name_for_feed`): a renamed feed keeps its table, history, schedule and downloads; a different feed with the same title gets a `_2` suffix; a title that collides with an internal table (`summary`, `jobs`, `app_settings`) gets `_podcast`. When two rows share a URL (podcasts split before 1.3.2), the oldest one keeps syncing (1.3.3). `add_feed` syncs only the new feed, so its result describes that feed.
+
+**Jobs.** The `JobRunner` marks a job failed when the service returns `success=False` instead of raising. `podvault serve` marks jobs left pending/running by a previous process as failed ("Interrupted by a restart"). `find_active_job` keeps a second `download_all` for the same podcast (a click, or the scheduler's auto-download) from starting while one runs.
+
+**Other.** `migrate-layout` moves only an episode's own files, so templates where episodes share a folder work. Folder-template segments are sanitized once (`folder_segments`) for both the downloader and the Settings preview. Redirect targets use `auth.safe_next`.
+
+## Review Fixes and Browser Hardening (Fase 27)
+
+Version 1.4.0; the decisions are in ROADMAP.md, Phase 27.
+
+**Re-pointing a podcast.** `services.repoint_feed` (podcast page → *Source feed* → *Change*) fetches the new feed first, then swaps the URL in `summary` and in `feeds.txt` (also an Apple link that resolves to the old feed, keeping comments) and syncs into the same podcast.
+
+**Cover art names.** Episode images get the extension appended (`with_name(name + ext)`) rather than `with_suffix`, which cut titles with dots (`Ep. 5 - x` → `Ep.jpg`).
+
+**Browser hardening (first step).** `web/security.py` refused non-GET requests a browser marks as cross-site (`Sec-Fetch-Site`, or `Origin`) and added `X-Frame-Options`/`nosniff`. `validate_feed_url` refuses control characters (written verbatim into `feeds.txt` before) and `localhost`/private/link-local/reserved IP literals unless `PODVAULT_ALLOW_PRIVATE_FEEDS=true`. This cross-site check was a stopgap: it reads headers that browsers don't send over plain HTTP on a LAN address, and DNS rebinding gets around it. Fase 28 replaced it as the main defense.
+
+**Pinned dependencies.** `requirements.txt` pins what the image resolves on Python 3.11; the Dockerfile installs it, then the app with `--no-deps`, then runs `pip check`.
+
+## Self-Maintaining Archive and Definitive CSRF Fix (Fase 28)
+
+Version 1.5.0; the decisions, alternatives and risks are in ROADMAP.md, Phase 28.
+
+**Allowed hosts.** The security middleware answers 400 to any `Host` that isn't an IP literal, `localhost`, a single-label name, a `.local`/`.lan`/`.home.arpa`/`.internal` name, `PODVAULT_BASE_URL`'s host or listed in `PODVAULT_ALLOWED_HOSTS` (`*` disables the check). DNS rebinding needs a public domain name, so it never matches these defaults.
+
+**CSRF tokens.** The middleware gives each browser a signed token (`<nonce>.<HMAC>`, key generated per process) in the `podvault_csrf` cookie (`HttpOnly`, `SameSite=Lax`, `Secure` behind HTTPS) and stores it in `request.state.csrf_token`. Templates render it with `csrf_field()` in every POST form and with `csrf_token()` in a `<meta>` tag that `window.podvaultCsrfHeaders()` sends as `X-CSRF-Token` from `fetch()`. `csrf_protect` is an app-wide FastAPI dependency rather than middleware: that way it reads the form field through FastAPI's cached form parsing (also multipart) without replaying the request body. It applies only to browsers (a cookie, `Origin`, or the `Sec-Fetch-Site`/`Mozilla/` heuristic of `auth._from_browser`); curl and scripts carry no cookie and can't be CSRF'd. Known limit: the key is per process, so a page left open across a restart has to be reloaded before it can submit; a persisted key would be needed if PodVault ever ran several worker processes.
+
+**Feed fetching.** `collect_data` fetches once through `fetch_rss()` (which validates the URL) and reports failures in `df.attrs['fetch_error']`; the old fallback to `feedparser.parse(url)` downloaded on its own, followed redirects and skipped `validate_feed_url`. `get_episode_xml_from_rss` refuses feeds that declare XML entities: macOS's system Python ships expat 2.2.8, which has no "billion laughs" limit. Gotcha: `df.merge` drops `df.attrs` (pandas 2.3), so `process_single_feed` reads `rss_feed_url`, `podcast_image_url` and `new_feed_url` right after `collect_data`.
+
+**Moved feeds.** When a synced feed carries `<itunes:new-feed-url>` (feedparser key `itunes_new-feed-url`), `_follow_moved_feed` re-points the podcast inside the same sync and connection: one hop per sync, not to an invalid/private URL, another podcast's URL, an unreadable feed or a feed that points back.
+
+**Notifications** (`services/notify.py`). ntfy is published as JSON to the server root with the topic in the body, since HTTP headers can't carry UTF-8 titles. The webhook gets `{app, event, title, message, podcast}`. URLs in titles and messages are cut to their host, because private feeds carry access tokens in theirs and a ntfy.sh topic is readable by anyone who knows its name. The `JobRunner` notifies after the job's row is final and no DB connection is held (delivery can take seconds); a cancelled job is quiet; delivery failures are only logged. Notification URLs are configured by the operator, so unlike feed URLs they may point at the local network.
+
+**Low disk.** `storage.low_disk()` only calls `shutil.disk_usage` (no folder walk), so it runs before every download and on every scheduler pass. Below the threshold, downloads refuse to start and the scheduler doesn't queue auto-downloads, since jobs that would only fail would notify once per podcast per pass.
+
+**Transcripts and chapters.** Saved by the downloader (see [`extras.py`](#transcripts-and-chapters-extraspy)); `migrate-layout` moves every file whose name starts with `<base>.`. `GET /podcasts/{name}/feed/extra?id=&file=<suffix>` serves them with `Content-Security-Policy: sandbox`, so an HTML transcript from a feed can't run script on PodVault's origin; `auth._FEED_PATH` lets the feed token open this route (GET only).
+
+**Search and add by name.** `/search` lists podcasts whose name matches and episodes whose title, custom title or description contains the query (escaped `LIKE`, newest first, at most 100). It took 11–50 ms on 10,000 episodes in 50 podcasts, so there's no FTS5 index. The Library's "Add podcast" card can search Apple's public directory (`find_podcasts`); results whose feed URL fails `validate_feed_url` are dropped, and adding one goes through the normal `add_feed`.
+
+**Player.** `base.html` keeps each episode's position in `localStorage` (every 5 s, on pause, on `pagehide`) and resumes from it; within 15 s of the end counts as finished. Every storage access is guarded, so a blocked storage only means no resume.
+
+## Deployment (Docker)
+
+`Dockerfile` builds a single `python:3.11-slim` image running `podvault serve --host 0.0.0.0`; `docker-compose.yml` maps one host directory (`./data`) onto `/app/data` in the container. Dependencies come from `requirements.txt` (exact versions, audited with `pip-audit`; regenerate it before a release), installed in their own cached layer, then the app with `--no-deps` and a `pip check`. There's no separate worker container — the same in-process `JobRunner` (Fase 0) that backs local usage runs inside the single container, which is enough for a single-user app with at most a couple of concurrent downloads.
 
 **Environment variables** (`podvault/config.py`) let a deployment redirect state without editing code — this is what makes the volume mount meaningful, since the container's default paths (`/app/data/podvault_data.db`, `/app/data/downloads`, `/app/data/feeds.txt`) are set via `ENV` in the Dockerfile, not hardcoded:
 
@@ -844,6 +901,11 @@ The session cookie (Fase 25) keeps Fase 23's "no session store, no new dependenc
 | `PODVAULT_BACKUP_INTERVAL_HOURS` | `config.BACKUP_INTERVAL_HOURS` | `24` |
 | `PODVAULT_BASE_URL` | `config.BASE_URL` | unset (taken from each request) |
 | `PODVAULT_FEED_TOKEN` | `config.FEED_TOKEN` | unset (derived from the password) |
+| `PODVAULT_ALLOWED_HOSTS` | `config.ALLOWED_HOSTS` | unset (IP addresses and local names only) |
+| `PODVAULT_ALLOW_PRIVATE_FEEDS` | `config.ALLOW_PRIVATE_FEEDS` | `false` |
+| `PODVAULT_MIN_FREE_GB` | `config.MIN_FREE_GB` | `5` (`0` = off) |
+| `PODVAULT_NTFY_URL` / `PODVAULT_NTFY_TOKEN` | `config.NTFY_URL` / `config.NTFY_TOKEN` | unset (no ntfy notifications) |
+| `PODVAULT_WEBHOOK_URL` | `config.WEBHOOK_URL` | unset (no webhook) |
 
 The `HEALTHCHECK` polls the unauthenticated `/healthz`. A multi-arch image (linux/amd64 + linux/arm64) is published as `martitoci/podvault`, built with `docker buildx build --platform linux/amd64,linux/arm64 ... --push` — the Dockerfile itself is architecture-neutral.
 
@@ -854,11 +916,14 @@ Unset, every one of these matches the original hardcoded default exactly — run
 1. **Input Validation**: All user inputs validated and sanitized
 2. **File Path Safety**: Prevents directory traversal attacks (naming templates drop `.`/`..` segments; redirects only to local paths)
 3. **SQL Injection Prevention**: Parameterized queries; table names go through `validate_and_quote_table_name()`
-4. **Web Access**: Optional login for every route (Fase 23; sign-in page and session cookie since Fase 25); off by default, so anyone who can reach the port has full control unless it's set. The cookie is HMAC-signed with the password, `HttpOnly` and `SameSite=Lax` (the CSRF protection for the plain forms) and renewed while in use; the post-login `next` only accepts local paths; repeated failed logins lock the client IP out with an escalating delay. Credentials aren't encrypted over plain HTTP — use an HTTPS reverse proxy beyond a trusted network
-5. **Feed tokens**: PodVault's own feeds (Fase 24) accept a `?token=` instead of the login, for podcast apps. The token is read-only and scoped to feed/audio/artwork GETs, rotates with the password, and travels in URLs, so treat feed URLs as secrets
-6. **Untrusted OPML**: Size-capped, and DOCTYPE/ENTITY declarations rejected before parsing
-7. **Secrets**: The password is never logged or rendered (the Settings page shows only whether it's set)
-8. **File Permissions**: Appropriate file system permissions
+4. **Web Access**: Optional login for every route (Fase 23; sign-in page and session cookie since Fase 25); off by default, so anyone who can reach the port has full control unless it's set. The session cookie is HMAC-signed with the password, `HttpOnly` and `SameSite=Lax`, and renewed while in use; the post-login `next` only accepts local paths; repeated failed logins lock the client IP out with an escalating delay. Credentials aren't encrypted over plain HTTP — use an HTTPS reverse proxy beyond a trusted network
+5. **Cross-site requests** (Fase 28), with or without the login: every POST form and `fetch()` carries a CSRF token tied to the browser; requests for a host name PodVault doesn't answer to are refused (DNS rebinding); cross-site POSTs are refused by header as well; no page can be framed. See [Fase 28](#self-maintaining-archive-and-definitive-csrf-fix-fase-28)
+6. **Feed tokens**: PodVault's own feeds (Fase 24) accept a `?token=` instead of the login, for podcast apps. The token is read-only and scoped to feed/audio/artwork/transcript/chapters GETs, rotates with the password, and travels in URLs, so treat feed URLs as secrets
+7. **Untrusted XML**: OPML is size-capped with DOCTYPE/ENTITY declarations rejected before parsing; feeds that declare entities aren't parsed for episode metadata
+8. **Server-side fetches**: feed and transcript URLs go through `validate_feed_url` (no `localhost`/private/link-local IP literals unless `PODVAULT_ALLOW_PRIVATE_FEEDS=true`). Known gap: episode audio (enclosure) URLs aren't checked, and DNS names that resolve to internal addresses aren't resolved first
+9. **Feed content served back**: feed HTML is never rendered as HTML; archived HTML transcripts are served with `Content-Security-Policy: sandbox`
+10. **Secrets**: The password is never logged or rendered (the Settings page shows only whether it's set); notification URLs are shown only as "set", and URLs inside notifications are cut to their host
+11. **File Permissions**: Appropriate file system permissions
 
 ## User Interfaces
 
