@@ -24,3 +24,8 @@ notebook.ipynb
 
 # Local-only work plan (never published; also excluded from git)
 tasks/
+
+# Design context for agents (Impeccable), not needed at runtime
+PRODUCT.md
+DESIGN.md
+.impeccable/

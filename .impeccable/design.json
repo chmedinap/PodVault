@@ -1,0 +1,453 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-29T18:59:23+00:00",
+  "title": "Design System: PodVault (app)",
+  "extensions": {
+    "colorMeta": {
+      "vault-black": {
+        "role": "neutral",
+        "displayName": "Vault Black",
+        "canonical": "#0b0d10",
+        "tonalRamp": [
+          "#22252a",
+          "#373e48",
+          "#4c5767",
+          "#5f6f87",
+          "#7888a0",
+          "#a2abb9",
+          "#c6cbd2",
+          "#ecedef"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Panel",
+        "canonical": "#14171c",
+        "tonalRamp": [
+          "#23252a",
+          "#383e47",
+          "#4d5665",
+          "#616e85",
+          "#7a889e",
+          "#a3abb8",
+          "#c7cbd1",
+          "#ecedef"
+        ]
+      },
+      "sidebar-panel": {
+        "role": "neutral",
+        "displayName": "Sidebar Panel",
+        "canonical": "#0e1116",
+        "tonalRamp": [
+          "#21252b",
+          "#363d4a",
+          "#49556a",
+          "#5b6d8b",
+          "#7486a4",
+          "#9faabc",
+          "#c5cad3",
+          "#ebedef"
+        ]
+      },
+      "row-hover": {
+        "role": "neutral",
+        "displayName": "Row Hover",
+        "canonical": "#12151b",
+        "tonalRamp": [
+          "#22252b",
+          "#373d49",
+          "#4b5468",
+          "#5d6c88",
+          "#7785a2",
+          "#a1a9ba",
+          "#c5cad3",
+          "#ebedef"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#1f242c",
+        "tonalRamp": [
+          "#22252a",
+          "#383e47",
+          "#4d5666",
+          "#606e85",
+          "#7a889f",
+          "#a2abb8",
+          "#c6cbd2",
+          "#ecedef"
+        ]
+      },
+      "hairline-strong": {
+        "role": "neutral",
+        "displayName": "Hairline Strong",
+        "canonical": "#262b35",
+        "tonalRamp": [
+          "#23252a",
+          "#383d47",
+          "#4d5565",
+          "#616d85",
+          "#7a869e",
+          "#a3aab8",
+          "#c7cad1",
+          "#ecedef"
+        ]
+      },
+      "input-well": {
+        "role": "neutral",
+        "displayName": "Input Well",
+        "canonical": "#0d1014",
+        "tonalRamp": [
+          "#22262b",
+          "#363e49",
+          "#4a5769",
+          "#5c6f8a",
+          "#7589a3",
+          "#a0abbb",
+          "#c5cbd3",
+          "#ebedef"
+        ]
+      },
+      "code-well": {
+        "role": "neutral",
+        "displayName": "Code Well",
+        "canonical": "#161a21",
+        "tonalRamp": [
+          "#22252b",
+          "#373d49",
+          "#4b5568",
+          "#5d6d88",
+          "#7786a2",
+          "#a1aaba",
+          "#c5cad3",
+          "#ebedef"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Text",
+        "canonical": "#e9ebee",
+        "tonalRamp": [
+          "#232629",
+          "#3a3f45",
+          "#505763",
+          "#657081",
+          "#7e899a",
+          "#a5acb6",
+          "#c8cbd0",
+          "#ecedee"
+        ]
+      },
+      "text-muted": {
+        "role": "neutral",
+        "displayName": "Text Muted",
+        "canonical": "#9aa1ab",
+        "tonalRamp": [
+          "#242628",
+          "#3c3f44",
+          "#535860",
+          "#69717d",
+          "#828b96",
+          "#a8acb3",
+          "#c9cbcf",
+          "#ecedee"
+        ]
+      },
+      "text-dim": {
+        "role": "neutral",
+        "displayName": "Text Dim",
+        "canonical": "#6b727d",
+        "tonalRamp": [
+          "#252628",
+          "#3c3f43",
+          "#54585f",
+          "#6a717b",
+          "#848a95",
+          "#a8acb2",
+          "#c9cbcf",
+          "#ecedee"
+        ]
+      },
+      "text-faint": {
+        "role": "neutral",
+        "displayName": "Text Faint",
+        "canonical": "#565d68",
+        "tonalRamp": [
+          "#242628",
+          "#3c3f44",
+          "#525860",
+          "#69707d",
+          "#828a96",
+          "#a7acb3",
+          "#c9cbcf",
+          "#ecedee"
+        ]
+      },
+      "signal-blue": {
+        "role": "primary",
+        "displayName": "Signal Blue",
+        "canonical": "#5b8def",
+        "tonalRamp": [
+          "#142038",
+          "#1b3464",
+          "#1d4695",
+          "#1a56cb",
+          "#346fe5",
+          "#799ce2",
+          "#b1c3e7",
+          "#e6ebf4"
+        ]
+      },
+      "signal-blue-hover": {
+        "role": "primary",
+        "displayName": "Signal Blue Hover",
+        "canonical": "#7aa4f5",
+        "tonalRamp": [
+          "#132039",
+          "#193466",
+          "#1a4598",
+          "#1655d0",
+          "#2f6fe9",
+          "#769ce4",
+          "#b0c3e8",
+          "#e6ebf5"
+        ]
+      },
+      "on-accent": {
+        "role": "neutral",
+        "displayName": "On Accent",
+        "canonical": "#0a0c10",
+        "tonalRamp": [
+          "#21252b",
+          "#353c4a",
+          "#48546a",
+          "#5a6a8c",
+          "#7384a5",
+          "#9fa8bc",
+          "#c4c9d4",
+          "#ebecef"
+        ]
+      },
+      "archived-green": {
+        "role": "secondary",
+        "displayName": "Archived Green",
+        "canonical": "#3fb27f",
+        "tonalRamp": [
+          "#1c3127",
+          "#2a5542",
+          "#367c5d",
+          "#3fa679",
+          "#59c092",
+          "#8fccb1",
+          "#bcdcce",
+          "#e9f1ee"
+        ]
+      },
+      "attention-amber": {
+        "role": "secondary",
+        "displayName": "Attention Amber",
+        "canonical": "#e0a13a",
+        "tonalRamp": [
+          "#362a16",
+          "#60481f",
+          "#8f6624",
+          "#c18624",
+          "#db9f3e",
+          "#dcb97f",
+          "#e4d2b4",
+          "#f3efe7"
+        ]
+      },
+      "failure-red": {
+        "role": "secondary",
+        "displayName": "Failure Red",
+        "canonical": "#e0524a",
+        "tonalRamp": [
+          "#361817",
+          "#5f2420",
+          "#8d2b25",
+          "#bf2f26",
+          "#d94840",
+          "#db8580",
+          "#e3b7b5",
+          "#f3e8e7"
+        ]
+      },
+      "extra-violet": {
+        "role": "tertiary",
+        "displayName": "Extra Violet",
+        "canonical": "#8b7cf0",
+        "tonalRamp": [
+          "#191538",
+          "#251c63",
+          "#2e1f93",
+          "#331dc8",
+          "#4d37e2",
+          "#887be0",
+          "#b9b2e6",
+          "#e8e6f4"
+        ]
+      }
+    },
+    "shadows": [
+      {
+        "name": "float",
+        "value": "0 10px 28px rgba(0,0,0,0.4)",
+        "purpose": "Toasts and the job strip."
+      },
+      {
+        "name": "glass-topbar",
+        "value": "backdrop-filter: blur(8px); background: rgba(11,13,16,0.92)",
+        "purpose": "Sticky topbar over scrolling content."
+      },
+      {
+        "name": "glass-player",
+        "value": "backdrop-filter: blur(10px); background: rgba(16,19,24,0.97)",
+        "purpose": "Fixed player bar."
+      }
+    ],
+    "motion": [
+      {
+        "name": "progress",
+        "value": "width 0.3s ease",
+        "purpose": "Progress bar fill."
+      },
+      {
+        "name": "toggle",
+        "value": "0.15s ease",
+        "purpose": "Switch track and knob."
+      },
+      {
+        "name": "drawer",
+        "value": "transform 0.18s ease",
+        "purpose": "Mobile sidebar slide-in."
+      },
+      {
+        "name": "pulse",
+        "value": "opacity 1.2s ease-in-out infinite",
+        "purpose": "Running-job dot."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "mobile",
+        "value": "860px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Default for every action; solid blue, near-black text.",
+      "html": "<button class=\"ds-btn\">Download all</button>",
+      "css": ".ds-btn{font-family:'IBM Plex Sans',-apple-system,sans-serif;display:inline-flex;align-items:center;gap:7px;background:#5b8def;color:#0a0c10;padding:9px 15px;border-radius:8px;font-size:13px;font-weight:600;border:none;cursor:pointer}.ds-btn:hover{background:#7aa4f5}.ds-btn:focus-visible{outline:2px solid #5b8def;outline-offset:2px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Second-rank actions next to a primary.",
+      "html": "<button class=\"ds-btn2\">View queue</button>",
+      "css": ".ds-btn2{font-family:'IBM Plex Sans',-apple-system,sans-serif;display:inline-flex;align-items:center;background:transparent;color:#e9ebee;border:1px solid #262b35;padding:9px 15px;border-radius:8px;font-size:13px;font-weight:500;cursor:pointer}.ds-btn2:hover{background:#171b22}.ds-btn2:focus-visible{outline:2px solid #5b8def;outline-offset:2px}"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive actions; outlined, never filled.",
+      "html": "<button class=\"ds-btn-danger\">Cancel</button>",
+      "css": ".ds-btn-danger{font-family:'IBM Plex Sans',-apple-system,sans-serif;display:inline-flex;align-items:center;background:transparent;color:#e0524a;border:1px solid rgba(224,82,74,0.4);padding:9px 15px;border-radius:8px;font-size:13px;font-weight:500;cursor:pointer}.ds-btn-danger:hover{background:rgba(224,82,74,0.1)}.ds-btn-danger:focus-visible{outline:2px solid #5b8def;outline-offset:2px}"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Form fields in a recessed well.",
+      "html": "<input class=\"ds-input\" type=\"text\" placeholder=\"https://example.com/feed.xml\">",
+      "css": ".ds-input{font-family:'IBM Plex Sans',-apple-system,sans-serif;background:#0d1014;border:1px solid #262b35;color:#e9ebee;padding:0.5rem 0.7rem;border-radius:6px;font-size:0.88rem;min-width:260px}.ds-input:focus-visible{outline:2px solid #5b8def;outline-offset:2px}"
+    },
+    {
+      "name": "Sidebar Nav",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Sidebar navigation with a text glyph; active item takes the blue tint.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item ds-active\" href=\"#\"><span>▦</span>Library</a><a class=\"ds-nav-item\" href=\"#\"><span>↓</span>Queue</a><a class=\"ds-nav-item\" href=\"#\"><span>▤</span>Storage</a></nav>",
+      "css": ".ds-nav{font-family:'IBM Plex Sans',-apple-system,sans-serif;display:flex;flex-direction:column;gap:2px;width:216px;background:#0e1116;padding:6px 10px}.ds-nav-item{display:flex;gap:10px;padding:8px 10px;border-radius:8px;font-size:13.5px;font-weight:500;color:#c9ced6;text-decoration:none}.ds-nav-item span{width:16px;text-align:center}.ds-nav-item:hover{background:#171b22}.ds-active,.ds-active:hover{background:rgba(91,141,239,0.14);color:#5b8def}.ds-nav-item:focus-visible{outline:2px solid #5b8def;outline-offset:2px}"
+    },
+    {
+      "name": "Status Chips",
+      "kind": "chip",
+      "refersTo": "chip-ok",
+      "description": "Archive state in words and color.",
+      "html": "<span class=\"ds-chip ds-ok\"><i></i>Downloaded</span> <span class=\"ds-chip ds-warn\"><i></i>Missing</span> <span class=\"ds-chip ds-err\"><i></i>Corrupt</span>",
+      "css": ".ds-chip{font-family:'IBM Plex Mono',ui-monospace,monospace;display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:99px;font-size:11.5px;font-weight:600}.ds-chip i{width:5px;height:5px;border-radius:99px;background:currentColor}.ds-ok{background:rgba(63,178,127,0.14);color:#3fb27f}.ds-warn{background:rgba(224,161,58,0.14);color:#e0a13a}.ds-err{background:rgba(224,82,74,0.14);color:#e0524a}"
+    },
+    {
+      "name": "Stat Card",
+      "kind": "card",
+      "refersTo": "stat-card",
+      "description": "Library and Storage summary numbers.",
+      "html": "<div class=\"ds-stat\"><div class=\"ds-stat-label\">Episodes archived</div><div class=\"ds-stat-value\">1,284</div><div class=\"ds-stat-hint\">across 23 podcasts</div></div>",
+      "css": ".ds-stat{font-family:'IBM Plex Sans',-apple-system,sans-serif;background:#14171c;border:1px solid #1f242c;border-radius:12px;padding:16px;width:200px;color:#e9ebee}.ds-stat-label{font-size:11.5px;letter-spacing:0.06em;text-transform:uppercase;color:#6b727d;font-weight:600}.ds-stat-value{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:26px;margin-top:6px;letter-spacing:-0.02em;color:#3fb27f}.ds-stat-hint{font-size:12px;color:#6b727d;margin-top:2px}"
+    },
+    {
+      "name": "Player Bar",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "Fixed bottom player shared by every page.",
+      "html": "<div class=\"ds-player\"><div class=\"ds-cover\"></div><div class=\"ds-info\"><div class=\"ds-t\">Episode 212</div><div class=\"ds-p\">planet_money</div></div><button class=\"ds-play\" aria-label=\"Play\">▶</button><span class=\"ds-time\">12:04</span><div class=\"ds-seek\"><div></div></div><span class=\"ds-time\">-18:22</span></div>",
+      "css": ".ds-player{font-family:'IBM Plex Sans',-apple-system,sans-serif;display:flex;align-items:center;gap:14px;background:rgba(16,19,24,0.97);border-top:1px solid #262b35;padding:12px 20px;color:#e9ebee;width:640px}.ds-cover{width:48px;height:48px;border-radius:9px;background:repeating-linear-gradient(135deg,oklch(0.44 0.065 220) 0 11px,oklch(0.31 0.055 220) 11px 22px)}.ds-t{font-size:12.5px;font-weight:600}.ds-p,.ds-time{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;color:#6b727d}.ds-play{width:34px;height:34px;border-radius:99px;background:#5b8def;color:#0a0c10;border:none;cursor:pointer}.ds-play:hover{background:#7aa4f5}.ds-play:focus-visible{outline:2px solid #5b8def;outline-offset:2px}.ds-seek{flex:1;height:4px;border-radius:99px;background:#252a33;position:relative}.ds-seek div{position:absolute;inset:0 60% 0 0;background:#5b8def;border-radius:99px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Archive Console",
+    "overview": "**Creative North Star: \"The Archive Console\"**\n\nPodVault's interface is a calm operator's console for an archive that mostly runs by itself. The user arrives occasionally, scans what changed, fixes what needs fixing, and leaves. So the screen is dense, legible and status-first: every surface answers \"is my archive complete and intact?\" before it offers anything else.\n\nThe world is a single dark theme built from near-black blue-grey panels separated by hairlines, not shadows. One blue accent marks what you can act on and where you are. Green, amber and red are reserved for archive state (archived, needs attention, failed). IBM Plex Sans carries the interface; IBM Plex Mono carries facts: versions, sizes, durations, counts, paths, URLs.\n\nThis is an Operate surface. Ambition shows as precision: consistent controls, predictable placement, honest status. Every change must keep the UI working end to end on desktop and on phones (sidebar collapses under 860px), with keyboard focus visible everywhere. The app is server-rendered Jinja with full page reloads and small vanilla scripts; design within that.",
+    "keyCharacteristics": [
+      "Dark only; no light theme exists.",
+      "Hairline-separated flat panels; shadows only on floating elements.",
+      "One action color (blue), three state colors (green, amber, red), one extra (violet) for secondary categories.",
+      "Plex Sans for UI, Plex Mono for data.",
+      "Compact sizes (11–15px UI text) tuned for scanning lists of many podcasts and episodes.",
+      "Text glyphs (▦ ↓ ◴ ◷ ▤ ⚙ ▶ ⏸ ✕ ✓) instead of an icon library."
+    ],
+    "rules": [
+      {
+        "name": "The State Is Sacred Rule",
+        "body": "Green, amber and red mean archive state and nothing else. Never use them for decoration, branding or emphasis.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tint Not Fill Rule",
+        "body": "Status chips, flashes, active pills and the active nav item use the 14% tint of their color with full-strength text. Solid fills are only for the primary button and the play button.",
+        "section": "colors"
+      },
+      {
+        "name": "The Mono Means Machine Rule",
+        "body": "Use Plex Mono for values (numbers, sizes, times, versions, paths, URLs, template variables), never for prose or headings.",
+        "section": "typography"
+      },
+      {
+        "name": "The Hairline Rule",
+        "body": "Cards and panels separate with a 1px border, never with a shadow. A shadow means \"this floats above the page\".",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do take every color, radius and size from the `:root` variables and shared classes in `base.html`; add a variable there before adding a one-off value.",
+      "Do test every UI change on desktop and at phone width (under 860px), with keyboard only, and with the player bar and a toast open.",
+      "Do add `{{ csrf_field() }}` to every new POST form and `window.podvaultCsrfHeaders()` to every background POST.",
+      "Do show state in words plus color (chip text, toast message), never color alone.",
+      "Do use Plex Mono for values and Plex Sans for everything else."
+    ],
+    "donts": [
+      "Don't add a light theme, a JS framework or an icon font; the app is dark, server-rendered and uses text glyphs.",
+      "Don't use green, amber or red for anything but archive state.",
+      "Don't use text-dim for body text or text-faint for anything a user must read (3.7:1 and 2.7:1 on panel).",
+      "Don't add shadows to cards or panels.",
+      "Don't fill a button solid red; destructive actions are outlined."
+    ]
+  }
+}
