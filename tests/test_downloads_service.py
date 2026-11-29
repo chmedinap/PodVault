@@ -191,3 +191,18 @@ def test_download_with_nothing_pending_is_not_a_failure(isolated_env, feed_df_fa
         services.download_all('test_podcast', require_confirmation=False)
         assert services.download_all('test_podcast', require_confirmation=False).success
         assert services.download_last('test_podcast').success
+
+
+def test_redownload_episodes_waits_between_fetches_and_counts_successes(monkeypatch):
+    from unittest.mock import patch as _patch
+    from podvault import config as _config, services as _services
+    from podvault.services.results import DownloadResult as _Result
+
+    monkeypatch.setattr(_config, 'DEFAULT_DELAY_SECONDS', 7)
+    outcomes = {'ep-1': _Result(success=True, downloaded=1, total=1), 'ep-2': _Result(success=False, total=1)}
+    with _patch('podvault.services.downloads.download_episode', side_effect=lambda p, e: outcomes[e]), \
+            _patch('podvault.services.downloads.time.sleep') as sleep:
+        result = _services.redownload_episodes('test_podcast', ['ep-1', 'ep-2'])
+
+    sleep.assert_called_once_with(7)  # between the two, not before the first
+    assert (result.success, result.downloaded, result.total) == (False, 1, 2)

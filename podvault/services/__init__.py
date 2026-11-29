@@ -37,7 +37,7 @@ from podvault.services.results import (
 )
 from podvault.services.feeds import add_feed, process_feeds_file, process_single_feed, repoint_feed
 from podvault.services.podcasts import get_podcast_info, get_status, list_podcasts
-from podvault.services.downloads import download_all, download_episode, download_last, preview_pending
+from podvault.services.downloads import download_all, download_episode, download_last, preview_pending, redownload_episodes
 from podvault.services.migration import migrate_layout
 from podvault.services.verification import verify_files
 from podvault.services.episodes import get_episode, list_episodes, rename_episode
@@ -87,6 +87,7 @@ __all__ = [
     'list_podcasts',
     'download_all',
     'download_episode',
+    'redownload_episodes',
     'download_last',
     'preview_pending',
     'migrate_layout',

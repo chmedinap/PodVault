@@ -519,23 +519,27 @@ def trigger_integrity_check():
 @router.post("/storage/redownload-corrupt")
 def redownload_corrupt():
     """
-    "Re-download all N" for the corrupt-files health row (Fase 22): one
-    forced single-episode job per corrupt episode. `download_all` can't do
-    this — it keeps any file already on disk, corrupt or not.
+    "Re-download all N" for the corrupt-files health row (Fase 22): one job
+    per podcast that force-fetches its corrupt episodes one by one, with the
+    usual delay between them. `download_all` can't do this — it keeps any
+    file already on disk, corrupt or not.
     """
     corrupt_episodes = services.list_corrupt_episodes()
     if not corrupt_episodes:
         return _redirect_with_message("/storage", "No corrupt files to re-download.", ok=False)
 
-    last_job_id = None
+    by_podcast: dict = {}
     for episode in corrupt_episodes:
+        by_podcast.setdefault(episode['podcast_name'], []).append(episode['episode_id'])
+
+    last_job_id = None
+    for podcast_name, episode_ids in by_podcast.items():
         last_job_id = get_job_runner().submit(
-            "download_episode", services.download_episode, episode['podcast_name'], episode['episode_id'],
-            podcast_name=episode['podcast_name'],
+            "download_episode", services.redownload_episodes, podcast_name, episode_ids,
+            podcast_name=podcast_name,
         )
-    podcast_count = len({episode['podcast_name'] for episode in corrupt_episodes})
     return _redirect_with_message(
-        "/storage", f"Re-downloading {len(corrupt_episodes)} corrupt episode(s) across {podcast_count} podcast(s)…",
+        "/storage", f"Re-downloading {len(corrupt_episodes)} corrupt episode(s) across {len(by_podcast)} podcast(s)…",
         ok=True, job_id=last_job_id, action_label="View queue", action_url="/queue",
     )
 

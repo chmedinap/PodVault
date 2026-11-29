@@ -9,6 +9,7 @@ prompt, which would hang forever if called from a non-interactive context
 """
 
 import os
+import time
 from typing import Callable, List, Optional
 
 from podvault import config
@@ -122,6 +123,32 @@ def download_episode(
             progress_callback(1, 1, "Done" if success else "Failed")
 
         return DownloadResult(success=success, downloaded=1 if success else 0, total=1)
+
+
+def redownload_episodes(
+    podcast_name: str, episode_ids: List[str], progress_callback: Optional[ProgressCallback] = None, job_control=None,
+) -> DownloadResult:
+    """
+    Force a fresh fetch of each of `episode_ids` (e.g. every corrupt file of one
+    podcast), waiting `config.DEFAULT_DELAY_SECONDS` between them like
+    `download_all` does, so a batch doesn't hammer the publisher's server.
+    """
+    total = len(episode_ids)
+    downloaded = 0
+    for idx, episode_id in enumerate(episode_ids):
+        if job_control is not None and job_control.is_cancelled():
+            break
+        if idx and config.DEFAULT_DELAY_SECONDS:
+            time.sleep(config.DEFAULT_DELAY_SECONDS)
+        if progress_callback:
+            progress_callback(idx, total, f"Re-downloading episode {idx + 1} of {total} of '{podcast_name}'")
+        result = download_episode(podcast_name, episode_id)
+        if result.error:  # podcast-level problem (bad name, no DB, missing table): the rest would fail too
+            return DownloadResult(success=False, downloaded=downloaded, total=total, error=result.error)
+        downloaded += result.downloaded
+    if progress_callback:
+        progress_callback(total, total, "Done")
+    return DownloadResult(success=downloaded == total, downloaded=downloaded, total=total)
 
 
 def preview_pending(podcast_name: str) -> List[EpisodeInfo]:
