@@ -1,0 +1,28 @@
+# Keeps the Docker Hub overview of martitoci/podvault in sync with DOCKERHUB.md.
+# Needs a repository secret DOCKERHUB_TOKEN: a Docker Hub personal access token
+# with "Read, Write, Delete" scope (Docker Hub → Account settings → Personal access tokens).
+name: Docker Hub description
+
+on:
+  push:
+    branches: [main]
+    # Not this workflow file: adding it shouldn't fire a run before the secret exists
+    paths: [DOCKERHUB.md]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
+        with:
+          username: martitoci
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: martitoci/podvault
+          readme-filepath: ./DOCKERHUB.md
+          short-description: Self-hosted podcast archiver with a web dashboard and your own podcast feeds.
