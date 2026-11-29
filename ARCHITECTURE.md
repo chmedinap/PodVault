@@ -877,9 +877,9 @@ Version 1.5.0; the decisions, alternatives and risks are in ROADMAP.md, Phase 28
 
 **Player.** `base.html` keeps each episode's position in `localStorage` (every 5 s, on pause, on `pagehide`) and resumes from it; within 15 s of the end counts as finished. Every storage access is guarded, so a blocked storage only means no resume.
 
-## UI Repair and Archive Protection (Fase 29, unreleased)
+## UI Repair and Archive Protection (Fase 29)
 
-The decisions are in ROADMAP.md, Phase 29.
+Version 1.6.0; the decisions are in ROADMAP.md, Phase 29.
 
 **Removing a podcast.** `services.remove_podcast(name, delete_files)` (in `services/feeds.py`, next to the `feeds.txt` helpers) refuses internal tables, unknown names and podcasts with a pending/running job; it calls `backup_database()` (not the interval-gated `maybe_…`) right before `DROP TABLE`, deletes the `summary` row and removes the feed's lines with `_replace_in_feeds_file(url, None)`. `_delete_episode_files` uses the same base-name rule as `migrate-layout` and only acts on folders under `config.DOWNLOADS_FOLDER`; it removes empty folders bottom-up, stopping at the downloads root. Route: `POST /podcasts/{name}/remove` (`delete_files` checkbox).
 
