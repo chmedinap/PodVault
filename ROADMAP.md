@@ -537,22 +537,35 @@ Added at the user's request: three features aimed specifically at the app's role
 
 ---
 
-## Pending: definitive CSRF/login fix
+## Phase 28 — An archive that looks after itself; definitive CSRF fix ✅ IMPLEMENTED
 
-Phase 27's cross-site check is a stopgap. It stops ordinary CSRF from a web page you visit, but it is a header check, not a proof that the request came from PodVault's own pages:
+Version 1.5.0. Planned as 15 tasks; every task was verified with tests that were each shown to fail when the code they guard was broken on purpose, and in a real browser where it touches the UI.
 
-- **DNS rebinding gets around it.** An attacker's domain can re-resolve to your PodVault's LAN address; the browser then treats the attacker's page as same-origin, so `Sec-Fetch-Site` says `same-origin`. Without the login nothing else stands in the way.
-- Browsers that send neither `Sec-Fetch-Site` nor `Origin` are treated like curl and let through.
-- The login, which is the real protection (SameSite=Lax cookie), is off by default.
+**Security (closes "Pending: definitive CSRF/login fix", options 1 and 2).**
+- **Allowed hosts** (`web/security.py`): requests whose `Host` isn't an IP address, `localhost`, a single-word name, a `.local/.lan/.home.arpa/.internal` name, `PODVAULT_BASE_URL`'s host or listed in `PODVAULT_ALLOWED_HOSTS` get a 400 that explains the variable (`*` turns it off). DNS rebinding needs a public domain, so this stops it without configuration in the common case.
+- **CSRF tokens:** the middleware issues a signed (HMAC) random token in an HttpOnly, SameSite=Lax cookie; every POST form carries it (`csrf_field()`, 26 forms) and `fetch()` sends it as `X-CSRF-Token` (from a `<meta>` tag); an app-wide FastAPI dependency (`csrf_protect`) refuses a browser's non-GET request without it. Scripts and curl (no cookie, no browser headers) don't need it. The signing key is per process: a page left open across a restart asks to be reloaded. Static tests stop a new form or fetch from forgetting the token.
+- Option 3 (login on by default) was deliberately left out: it protects against something else (people on your network) and would be a breaking change for existing installs.
+- Feeds declaring XML entities are no longer parsed for episode metadata (`get_episode_xml_from_rss`): the system Python on macOS ships expat 2.2.8, which has no "billion laughs" limit. Docker's 2.9.0 does.
+- A failed feed download is no longer retried with `feedparser.parse(url)`, which fetched on its own, followed redirects and skipped `validate_feed_url` (the private-address block).
 
-Options to evaluate, roughly in order of value:
-1. **Allowed hosts** (`PODVAULT_ALLOWED_HOSTS`, defaulting to the addresses PodVault is served on): reject requests whose `Host` isn't on the list. This alone defeats DNS rebinding.
-2. **CSRF tokens**: a per-session token in every form, checked on every POST. Needs a session even without the login (an anonymous signed cookie).
-3. **Login on by default**: a first-run setup page that creates the user, instead of opt-in env vars. The biggest change for existing installs; needs a migration path for Docker users.
-4. Resolve and pin feed hostnames before fetching (closes the SSRF gap above for DNS names and redirects).
+**Features.**
+- Clearer feed errors: `collect_data` fetches once through `fetch_rss()` and passes the reason in `df.attrs['fetch_error']` (couldn't connect / timed out / HTTP N / not an RSS feed).
+- Moved feeds followed: `<itunes:new-feed-url>` re-points the podcast inside the same sync (one hop, no ping-pong, never to private addresses, another podcast's URL or an unreadable feed). Note: `df.merge` drops `df.attrs`, so attrs are read right after `collect_data`.
+- New-episode counts per sync (`FeedResult.new_episodes`), shown in Activity.
+- Notifications (`services/notify.py`): ntfy (`PODVAULT_NTFY_URL`, `PODVAULT_NTFY_TOKEN`, JSON publishing so titles can be UTF-8) and/or a JSON webhook (`PODVAULT_WEBHOOK_URL`): episodes downloaded, job failed, feed moved, corrupt files, low disk. Sent after the job's DB row is final; delivery failures are only logged; URLs in notifications are cut down to their host (private feeds carry tokens in theirs). Settings has a test button and never shows the URLs.
+- Low-disk guard: `PODVAULT_MIN_FREE_GB` (5; 0 = off). Cheap check (`shutil.disk_usage` only); one notification per drop; downloads refuse to start; the scheduler skips auto-downloads instead of queuing jobs that would fail; banner on Library and Storage.
+- Transcripts and chapters (`download/extras.py`): read from the episode's `<item>` XML at download time (feedparser keeps only the last transcript), saved as `<base>.transcript[.<lang>].<ext>` and `<base>.chapters.json`; `migrate-layout` moves every file starting with `<base>.`. Served by `GET /podcasts/{name}/feed/extra?id=&file=<suffix>` (only the suffixes above, `Content-Security-Policy: sandbox`, opens with the feed token) and listed in PodVault's own feeds (`podcast:` namespace) and on the episode page.
+- Library-wide episode search (`/search`, escaped `LIKE` over each podcast table): 11–50 ms on 10,000 episodes, so no FTS5 index.
+- Add podcasts by name through Apple's public podcast search, from the Add podcast card.
+- The web player remembers each episode's position in `localStorage` (guarded; works without storage).
+- Guide: copies on another disk with restic in Compose (website, archive safety). Its recipe only prunes after a successful backup: restic saves an empty snapshot when it can't read files.
+
+**Tests:** 443 (was 317), also run on Python 3.11 with the pinned versions.
+
+**Risk:** medium. Anyone reaching PodVault through a domain name must set `PODVAULT_ALLOWED_HOSTS` or `PODVAULT_BASE_URL` after updating (the error page says so; release notes warn). Pages left open across a restart need a reload before submitting. Notifications, the low-disk guard and transcripts are additive.
 
 ---
 
 ## Current status
 
-**Phases 0-27 complete.** Everything planned is implemented: the original web interface + Docker (0-6), configurable naming/scheduling/playback (7-9), the full visual redesign (10-18), the vault-specific features (19-21), job control + true single-episode download + archive-health surfacing (22), hardening (23: web login, non-MP3 audio, database backups), OPML + PodVault's own podcast feeds (24), a proper login page with sign-out (25), and date-ordering/display fixes plus the MIT license (26). It's tested (317 automated tests: 98 before the redesign, 132 after it, 153 with the vault features, 181 with Phase 22, 213 with Phase 23, 231 with Phase 24, 261 with Phase 25, 271 with Phase 26, now 317 with Phase 27) and documented here and in `ARCHITECTURE.md`/`README.md`. Open item: [Pending: definitive CSRF/login fix](#pending-definitive-csrflogin-fix). Any other new work needs a new phase.
+**Phases 0-28 complete.** Everything planned is implemented: the original web interface + Docker (0-6), configurable naming/scheduling/playback (7-9), the full visual redesign (10-18), the vault-specific features (19-21), job control + true single-episode download + archive-health surfacing (22), hardening (23: web login, non-MP3 audio, database backups), OPML + PodVault's own podcast feeds (24), a proper login page with sign-out (25), and date-ordering/display fixes plus the MIT license (26), review fixes and browser hardening (27), and a self-maintaining archive with the definitive CSRF fix (28). It's tested (443 automated tests: 98 before the redesign, 132 after it, 153 with the vault features, 181 with Phase 22, 213 with Phase 23, 231 with Phase 24, 261 with Phase 25, 271 with Phase 26, 317 with Phase 27, now 443 with Phase 28) and documented here and in `ARCHITECTURE.md`/`README.md`. There's no pending item: the CSRF/login fix landed in Phase 28. Any new work needs a new phase.

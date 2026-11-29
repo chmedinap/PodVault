@@ -14,3 +14,5 @@ services:
     #   PODVAULT_PASSWORD: change-me
     #   PODVAULT_BACKUP_KEEP: "7"
     #   PODVAULT_ALLOW_PRIVATE_FEEDS: "true"  # only if a feed lives on your own network (NAS, localhost)
+    #   PODVAULT_ALLOWED_HOSTS: podvault.example.com  # only if you reach PodVault by a domain name (reverse proxy)
+    #   PODVAULT_NTFY_URL: https://ntfy.sh/your-long-random-topic  # notifications (or PODVAULT_WEBHOOK_URL)

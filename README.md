@@ -13,7 +13,9 @@
 - **Organized downloads:** configurable folder and file naming, the original RSS metadata saved per episode, cover art embedded
 - **Any audio format:** MP3, M4A/M4B, Ogg/Opus, FLAC… with ID3 (MP3) or MP4 tags
 - **Web interface:** library, download queue with pause/resume/cancel, per-podcast auto-refresh, activity log, storage health and an in-browser player
-- **Archive safety:** SHA-256 integrity checks, episodes kept after they leave the feed, JSON export, automatic database backups
+- **Archive safety:** SHA-256 integrity checks, episodes kept after they leave the feed, transcripts and chapters archived, JSON export, automatic database backups
+- **Looks after itself:** notifications (ntfy or webhook), moved feeds followed automatically, a low-disk guard
+- **Find anything:** search every episode in the library, and add podcasts by name
 - **Your own podcast feeds:** one RSS feed per archived podcast, served from your copies
 - **Optional login,** plus protection against forms sent from other websites
 
@@ -50,7 +52,7 @@ Everything is on **[podvault.dev](https://podvault.dev)**:
 | `PODVAULT_*` environment variables | [Configuration](https://podvault.dev/docs/configuration/) |
 | Listening from a podcast app | [Podcast feeds](https://podvault.dev/docs/podcast-feeds/) |
 | Moving subscriptions in and out | [OPML](https://podvault.dev/docs/opml/) |
-| Integrity checks, backups, export | [Archive safety](https://podvault.dev/docs/archive-safety/) |
+| Integrity checks, backups, export, copies on another disk | [Archive safety](https://podvault.dev/docs/archive-safety/) · [Copies on another disk](https://podvault.dev/docs/archive-safety/#copies-on-another-disk) |
 | Login, sessions, feed tokens | [Security](https://podvault.dev/docs/security/) |
 | Something isn't working | [Troubleshooting](https://podvault.dev/docs/troubleshooting/) |
 | What changed in each version | [Release notes](https://podvault.dev/docs/release-notes/) |

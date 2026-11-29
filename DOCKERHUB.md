@@ -50,9 +50,11 @@ All settings are optional `PODVAULT_*` environment variables. The ones most peop
 |---|---|---|
 | `PODVAULT_USERNAME` / `PODVAULT_PASSWORD` | unset (no login) | Require a login for the web interface. Set both. |
 | `PODVAULT_BASE_URL` | taken from each request | Public address for your podcast feeds, e.g. behind a reverse proxy |
+| `PODVAULT_ALLOWED_HOSTS` | unset | Domain names you reach PodVault by (reverse proxy, own domain). IPs, `localhost` and `.local`-style names always work |
+| `PODVAULT_NTFY_URL` / `PODVAULT_WEBHOOK_URL` | unset | Get notified about new downloads, failures, moved feeds, corrupt files, low disk |
 | `PODVAULT_ALLOW_PRIVATE_FEEDS` | `false` | Accept feed URLs on your own network (`localhost`, `192.168.…`), e.g. a feed on your NAS |
 
-Full list (backups, delays, timeouts, logging, paths): https://podvault.dev/docs/configuration/
+Full list (backups, disk space, delays, timeouts, logging, paths): https://podvault.dev/docs/configuration/
 
 ## Updating
 
@@ -66,6 +68,7 @@ Your data in `/app/data` is untouched, and the database is backed up automatical
 ## Tags
 
 - `latest`: the most recent release
+- `1.5.0`: notifications (ntfy/webhook), archived transcripts and chapters, search every episode, add podcasts by name, moved feeds followed automatically, low-disk guard; CSRF tokens and allowed hosts (**if you use a domain name, set `PODVAULT_ALLOWED_HOSTS`**)
 - `1.4.0`: re-point a podcast to a new feed URL; protection against forms sent from other websites; feeds on your own network need `PODVAULT_ALLOW_PRIVATE_FEEDS=true`
 - `1.3.3`, `1.3.2`, `1.3.1`, `1.3.0`, `1.2.0`, `1.1.0`, `1.0.0`
 
