@@ -2,8 +2,14 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
+# Pinned dependencies first (their own layer, cached until requirements.txt changes), then the app without re-resolving them
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
 COPY . .
-RUN pip install --no-cache-dir . \
+# pip check: fails the build if setup.py needs something requirements.txt lacks
+RUN pip install --no-cache-dir --no-deps . \
+    && pip check \
     && mkdir -p /app/data
 
 # Paths under /app/data are meant to be volume-mounted (see docker-compose.yml)
