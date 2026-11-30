@@ -12,7 +12,7 @@
 - **Any podcast feed:** RSS URLs or Apple Podcasts links, and OPML import/export to move subscriptions from or to any podcast app
 - **Organized downloads:** configurable folder and file naming, the original RSS metadata saved per episode, cover art embedded
 - **Any audio format:** MP3, M4A/M4B, Ogg/Opus, FLAC… with ID3 (MP3) or MP4 tags
-- **Web interface:** library, download queue with pause/resume/cancel, per-podcast auto-refresh, activity log, storage health and an in-browser player
+- **Web interface:** a library that opens with your archive's health, download queue with pause/resume/cancel, per-podcast auto-refresh and auto-download of new episodes, activity log, storage health and an in-browser player
 - **Archive safety:** SHA-256 integrity checks, episodes kept after they leave the feed, transcripts and chapters archived, JSON export, automatic database backups
 - **Looks after itself:** notifications (ntfy or webhook), moved feeds followed automatically, a low-disk guard
 - **Find anything:** search every episode in the library, and add podcasts by name
