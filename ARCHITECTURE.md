@@ -889,6 +889,20 @@ Version 1.6.0; the decisions are in ROADMAP.md, Phase 29.
 
 **UI structure.** List rows use classes with CSS grid areas (`.ep-row`, `.sched-grid`, `.activity-row`, `.search-hit`) instead of inline grid templates, so the 860 px media query in `base.html` can restack them. Confirm dialogs are `<dialog class="confirm">`, opened by any `[data-open-dialog=id]` and closed by `[data-close-dialog]` (script in `base.html`). The player's seek bar is a range input (0–1000) whose fill comes from the `--seek` custom property. The template filter `episode_number` turns `"693.0"` into `693`.
 
+## URL GUIDs, New-Only Auto-Download, Audio SSRF, Library Health (Fase 30)
+
+Version 1.7.0; the decisions are in ROADMAP.md, Phase 30.
+
+**Episode routes.** `{episode_id:path}` on the page, `/audio`, `/cover`, `/redownload` and `/rename`; the page route is declared last because with `:path` it would also match the suffixed URLs. Templates `|urlencode` the id (Jinja keeps "/"), redirects use `_episode_path()` (`quote(id, safe='')`); Starlette decodes either form before routing. PodVault's own feeds keep passing ids as `?id=`.
+
+**New-only auto-download.** `process_single_feed` computes `new_episode_ids` (feed order, ids the table didn't have) and `_follow_moved_feed` merges both addresses' lists. `run_due_checks` submits `download_episodes(name, ids)` as a `download_episode` job when auto-download is on and the list isn't empty, unless a `download_all` or `download_episode` job is already active for the podcast or the disk is low. `redownload_episodes` is now `download_episodes(..., verb='Re-downloading')`.
+
+**Fetching feed-supplied URLs.** `_get_external(url, **kwargs)` in `download/downloader.py` loops up to `MAX_REDIRECTS` (10) with `allow_redirects=False`, calling `_check_external()` on every URL (http/https only; `validation._is_internal_host` unless `config.ALLOW_PRIVATE_FEEDS`). Used for audio (`_download_to`), cover images (`_download_image`) and, through `_download_with_retry`, transcripts and chapters. `BlockedAddress` subclasses `requests.exceptions.InvalidURL`, so callers' existing `RequestException` handling applies, and `_download_to` re-raises it without retrying.
+
+**Library health.** `dashboard()` reads the latest `integrity_check` job (`jobs_db.get_latest_job_by_type`) for `last_verified`/`integrity_running`; `POST /storage/integrity-check` accepts `return_to`. The tone (err/warn/ok/neutral) is computed in `dashboard.html`; its CSS lives in that template's `extra_head`. `Add podcast` is a `<details id="add-podcast">`, opened by a small script on `#add-podcast` (and on clicks of the top bar link when already on `/`).
+
+**Queue.** `DOWNLOAD_JOB_TYPES` includes `download_episode`; only `download_all` jobs get the `preview_pending` "up next" list. `base.html` maps job types to labels (`JOB_LABELS`).
+
 ## Deployment (Docker)
 
 `Dockerfile` builds a single `python:3.11-slim` image running `podvault serve --host 0.0.0.0`; `docker-compose.yml` maps one host directory (`./data`) onto `/app/data` in the container. Dependencies come from `requirements.txt` (exact versions, audited with `pip-audit`; regenerate it before a release), installed in their own cached layer, then the app with `--no-deps` and a `pip check`. There's no separate worker container — the same in-process `JobRunner` (Fase 0) that backs local usage runs inside the single container, which is enough for a single-user app with at most a couple of concurrent downloads.

@@ -266,6 +266,9 @@ Gentle, consistent rounding: 4px for inline code, 6px for inputs and small selec
 - **Mobile:** off-canvas drawer under 860px.
 - **Filter pills:** pill-shaped, dim text, hairline-strong border; active takes the blue tint and edge.
 
+### Library health line (signature)
+The Library's first element: one row (dot, title, detail, action) that answers "is my archive complete and intact?". Red tint and title for corrupt files, amber for missing ones (with *Fix in Storage →*), green dot and title for *Archive intact* (with when the checksums were last checked and *Check again*), neutral for *Not checked yet* and *Nothing downloaded yet*. The figures (podcasts, downloaded of total, size, queue) follow as one muted line with mono numbers, not as cards. *Add podcast* is a collapsed `<details>` once there's a library.
+
 ### Player bar (signature)
 Fixed to the bottom across the content width: cover (48px, 9px radius), title and podcast in mono, centered transport (⏮ −15 ▶ +30 ⏭) with a 34px round blue play button, a 4px seek bar with a white knob, mono elapsed/remaining times, and a speed toggle (1.0× to 2.0×). It remembers each episode's position per browser.
 
@@ -285,6 +288,7 @@ Floating bottom-right panels with the float shadow. Toasts show ✓/✕/ℹ in t
 - **Do** use Plex Mono for values and Plex Sans for everything else.
 - **Do** put anything that replaces or deletes archived data behind a confirm dialog, and enforce it on the server too.
 - **Do** build new list rows as grids with named areas so the phone layout can restack them.
+- **Do** color a count only when it's above zero; a zero is neutral text.
 
 ### Don't:
 - **Don't** add a light theme, a JS framework or an icon font; the app is dark, server-rendered and uses text glyphs.
