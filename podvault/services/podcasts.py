@@ -45,14 +45,16 @@ def _build_podcast_info(conn: sqlite3.Connection, name: str) -> PodcastInfo:
 
     try:
         cursor.execute(
-            "SELECT num_episodes, num_episodes_downloaded, podcast_image_url, check_interval_hours "
-            "FROM summary WHERE name = ?",
-            (name,),
-        )
+            "SELECT num_episodes, num_episodes_downloaded, podcast_image_url FROM summary WHERE name = ?", (name,))
         row = cursor.fetchone()
         if row:
-            info.total_episodes, info.downloaded_episodes, info.podcast_image_url = row[0], row[1], row[2]
-            info.scheduled = row[3] is not None
+            info.total_episodes, info.downloaded_episodes, info.podcast_image_url = row
+    except sqlite3.Error:
+        pass
+
+    try:  # separate query: the schedule columns are added later (a missing one used to zero every count above)
+        row = cursor.execute("SELECT check_interval_hours FROM summary WHERE name = ?", (name,)).fetchone()
+        info.scheduled = bool(row and row[0] is not None)
     except sqlite3.Error:
         pass
 

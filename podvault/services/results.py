@@ -18,6 +18,7 @@ class FeedResult:
     podcast_name: Optional[str] = None
     episodes_found: int = 0
     new_episodes: int = 0  # episodes in the feed that the podcast didn't have before this sync
+    new_episode_ids: List[str] = field(default_factory=list)  # their ids, newest first (what auto-download fetches)
     error: Optional[str] = None
     skipped: bool = False
     moved_from: Optional[str] = None  # set when this sync followed the feed's <itunes:new-feed-url> away from this URL

@@ -21,7 +21,7 @@ from podvault.database.queries import table_exists, validate_and_quote_table_nam
 from podvault.database.scheduling import get_all_schedules, get_due_podcasts, get_schedule, mark_checked, set_schedule
 from podvault.jobs import get_job_runner
 from podvault.logging_config import setup_logging
-from podvault.services.downloads import download_all
+from podvault.services.downloads import download_episodes
 from podvault.services.feeds import process_single_feed
 from podvault.services.notify import notify
 from podvault.services.storage import low_disk
@@ -159,12 +159,14 @@ def run_due_checks() -> CheckRunResult:
         auto_download_triggered = False
         with get_db_connection(db_path) as conn:
             # A long backlog can outlive the check interval; a second job would download the same files
-            already_downloading = jobs_db.find_active_job(conn, 'download_all', name) is not None
-        # Low disk: don't queue a job that would only fail (and notify) for every podcast on every pass
-        if entry['auto_download'] and not already_downloading and not disk_low:
+            already_downloading = any(
+                jobs_db.find_active_job(conn, job_type, name) is not None for job_type in ('download_all', 'download_episode'))
+        # Only the episodes this sync found, as the setting promises ("download new episodes"): turning it on
+        # for a show with a long back catalog must not queue the whole backlog. That stays "Download all pending".
+        # Low disk: don't queue a job that would only fail (and notify) for every podcast on every pass.
+        if entry['auto_download'] and result.new_episode_ids and not already_downloading and not disk_low:
             get_job_runner().submit(
-                "download_all", download_all, name,
-                podcast_name=name, require_confirmation=False,
+                "download_episode", download_episodes, name, result.new_episode_ids, podcast_name=name,
             )
             auto_download_triggered = True
 
@@ -172,7 +174,7 @@ def run_due_checks() -> CheckRunResult:
         if result.moved_from:
             message += f" · feed moved to {result.feed_url}"
         if auto_download_triggered:
-            message += " · auto-download queued"
+            message += f" · downloading {len(result.new_episode_ids)} new"
         elif entry['auto_download'] and disk_low:
             message += " · auto-download skipped: low disk space"
         with get_db_connection(db_path) as conn:

@@ -304,9 +304,11 @@ def test_dashboard_filter_missing_files(isolated_env, feed_df_factory, mock_down
     assert resp.status_code == 200
     assert 'test_podcast' in resp.text
 
+    # A missing file means the podcast isn't fully downloaded any more, so it's also "Incomplete"
+    # (this used to pass only because a missing schedule column zeroed the counts in tests)
     resp = client.get('/?filter=Incomplete')
     assert resp.status_code == 200
-    assert 'test_podcast' not in resp.text.split('id="add-podcast"')[1]
+    assert '/podcasts/test_podcast"' in resp.text
 
 
 def test_podcast_detail_episode_filter(isolated_env, feed_df_factory, mock_download):
@@ -831,3 +833,85 @@ def test_add_podcast_route_refuses_a_second_url_for_the_same_show(isolated_env, 
 
     assert status['status'] == 'failed'
     assert 'already in your library' in status['error']
+
+
+URL_GUID = 'https://example.com/update/ep-1?x=2&y=3'
+
+
+def _add_url_guid_podcast(feed_df_factory, mock_download):
+    df = feed_df_factory(episodes=[{'id': URL_GUID, 'title': 'Episode One', 'published': '2024-01-01'}])
+    with patch('podvault.services.feeds.collect_data', return_value=df):
+        services.add_feed('https://example.com/test_podcast.xml')
+    with patch('podvault.download.downloader._download_with_retry', side_effect=mock_download):
+        services.download_all('test_podcast', require_confirmation=False)
+
+
+def test_episodes_whose_guid_is_a_url_are_reachable(isolated_env, feed_df_factory, mock_download):
+    """Feeds often use a URL as the GUID; its "/", "?" and "&" must survive the episode routes."""
+    from urllib.parse import quote
+    import re
+    _add_url_guid_podcast(feed_df_factory, mock_download)
+    client = TestClient(app, follow_redirects=False)
+
+    # The podcast page links to the episode page, and that link works
+    page = client.get('/podcasts/test_podcast').text
+    href = re.search(r'href="(/podcasts/test_podcast/episodes/[^"]+)"', page).group(1)
+    resp = client.get(href)
+    assert resp.status_code == 200 and 'Episode One' in resp.text
+
+    encoded = quote(URL_GUID, safe='')  # what the player's encodeURIComponent sends
+    assert client.get(f'/podcasts/test_podcast/episodes/{encoded}/audio').content == b'fake mp3 content'
+    assert client.get(f'/podcasts/test_podcast/episodes/{encoded}/cover').status_code == 404  # no cover, but routed
+
+    resp = client.post(f'/podcasts/test_podcast/episodes/{encoded}/rename', data=csrf_data(client, {'custom_title': 'Renamed'}))
+    assert parse_qs(urlparse(resp.headers['location']).query)['ok'] == ['1']
+    assert services.get_episode('test_podcast', URL_GUID).custom_title == 'Renamed'
+
+    resp = client.post(f'/podcasts/test_podcast/episodes/{encoded}/redownload', data=csrf_data(client))
+    assert 'already archived' in parse_qs(urlparse(resp.headers['location']).query)['msg'][0]
+
+
+def test_library_health_line_tells_the_archive_state(isolated_env, feed_df_factory, mock_download):
+    client = TestClient(app)
+    empty = client.get('/').text
+    assert 'id="add-podcast" open' in empty and 'Archive health' not in empty  # nothing to report yet
+
+    with patch('podvault.services.feeds.collect_data', return_value=feed_df_factory()):
+        services.add_feed('https://example.com/test_podcast.xml')
+    page = client.get('/').text
+    assert 'Nothing downloaded yet' in page and 'id="add-podcast" open' not in page  # collapsed once there's a library
+
+    with patch('podvault.download.downloader._download_with_retry', side_effect=mock_download):
+        services.download_last('test_podcast')
+    assert 'Not checked yet' in client.get('/').text
+
+    def check_integrity():  # the Library's own button, through the job queue like in the app
+        resp = TestClient(app, follow_redirects=False).post('/storage/integrity-check', data={'return_to': '/'})
+        assert urlparse(resp.headers['location']).path == '/'
+        _poll_job(client, _job_id_from_redirect(resp.headers['location']))
+
+    check_integrity()
+    page = client.get('/').text
+    assert 'Archive intact' in page and 'checksums last checked' in page
+
+    downloaded = next(e for e in services.list_episodes('test_podcast').episodes if e.status == 'downloaded')
+    Path(downloaded.saved_path).write_bytes(b'tampered')
+    check_integrity()
+    page = client.get('/').text
+    assert '1 corrupt file' in page and 'Fix in Storage' in page
+
+
+def test_queue_shows_a_running_batch_of_single_episodes_without_up_next(isolated_env, feed_df_factory):
+    """Auto-download's new episodes run as download_episode; the Queue must show them, not "nothing in progress"."""
+    with patch('podvault.services.feeds.collect_data', return_value=feed_df_factory()):
+        services.add_feed('https://example.com/test_podcast.xml')
+    with get_db_connection() as conn:
+        jobs_db.create_job(conn, 'batch-1', 'download_episode', podcast_name='test_podcast')
+        jobs_db.mark_job_running(conn, 'batch-1')
+        jobs_db.update_job_progress(conn, 'batch-1', 0, 2, "Downloading episode 1 of 2 of 'test_podcast'")
+
+    html = TestClient(app).get('/queue').text
+    assert 'No downloads in progress' not in html
+    assert 'Downloading episode 1 of 2' in html
+    assert 'Up next' not in html  # it isn't working through the whole pending list
+    assert '~~' not in html and '~—' not in html

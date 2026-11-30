@@ -242,6 +242,7 @@ def _follow_moved_feed(conn, result: FeedResult, podcast_name: str, old_url: str
     if moved.success:
         moved.moved_from = old_url
         moved.new_episodes += result.new_episodes  # the ones the old address brought in this same sync
+        moved.new_episode_ids = result.new_episode_ids + [i for i in moved.new_episode_ids if i not in result.new_episode_ids]
         logger.info(f"'{podcast_name}' moved from {old_url} to {new_url}; following it")
         notify('feed_moved', 'A podcast moved to a new feed', f"'{podcast_name}' now syncs from {new_url}.",
                podcast=podcast_name)
@@ -270,7 +271,8 @@ def process_single_feed(conn, feed_url: str, follow_moves: bool = True) -> FeedR
         title = _table_name_for_feed(conn, title, rss_feed_url)
 
         episodes_found = len(df)
-        new_episodes = len(set(df['id']) - _known_episode_ids(conn, title))
+        known = _known_episode_ids(conn, title)
+        new_episode_ids = [i for i in dict.fromkeys(df['id']) if i not in known]  # feed order: newest first
         df = _preserve_download_state(conn, title, df)
         df = _combine_with_removed_episodes(conn, title, df)
         df_clean = clean_dataframe_for_sqlite(df)
@@ -279,7 +281,8 @@ def process_single_feed(conn, feed_url: str, follow_moves: bool = True) -> FeedR
         update_summary(conn, title, podcast_image_url=podcast_image_url, rss_feed_url=rss_feed_url)
 
         result = FeedResult(feed_url=feed_url, success=True, podcast_name=title,
-                            episodes_found=episodes_found, new_episodes=new_episodes)
+                            episodes_found=episodes_found, new_episodes=len(new_episode_ids),
+                            new_episode_ids=new_episode_ids)
         if follow_moves and new_url and new_url != rss_feed_url:
             try:
                 return _follow_moved_feed(conn, result, title, rss_feed_url, new_url)

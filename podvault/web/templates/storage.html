@@ -65,20 +65,22 @@
     <div style="font-size:12.5px; font-weight:600; margin-bottom:12px;">Health</div>
     <div style="display:flex; flex-direction:column; gap:9px;">
 
-      <div class="row between" style="padding:9px 11px; border-radius:9px; background:rgba(224,161,58,0.09); border:1px solid rgba(224,161,58,0.28); gap:10px;">
-        <span style="font-size:12.5px; color:var(--warn);">
+      {# State colors only when there's something to see (DESIGN.md: The State Is Sacred) #}
+      {% set missing_bad = verify_result.error or verify_result.total_missing %}
+      <div class="row between" style="padding:9px 11px; border-radius:9px; background:{{ 'rgba(224,161,58,0.09)' if missing_bad else 'rgba(154,161,171,0.09)' }}; border:1px solid {{ 'rgba(224,161,58,0.28)' if missing_bad else 'var(--border-strong)' }}; gap:10px;">
+        <span style="font-size:12.5px; color:{{ 'var(--warn)' if missing_bad else 'var(--muted)' }};">
           {% if verify_result.error %}{{ verify_result.error }}
           {% else %}{{ verify_result.total_missing }} episode(s) marked as downloaded with no file{% endif %}
         </span>
         <form method="post" action="/verify" class="inline">{{ csrf_field() }}
           <input type="hidden" name="return_to" value="/storage">
-          <button type="submit" style="background:transparent; border:none; color:var(--warn); font-weight:600; font-size:12px; padding:0;">Verify</button>
+          <button type="submit" style="background:transparent; border:none; color:{{ 'var(--warn)' if missing_bad else 'var(--muted)' }}; font-weight:600; font-size:12px; padding:0;">Verify</button>
         </form>
       </div>
 
-      <div style="padding:9px 11px; border-radius:9px; background:rgba(139,124,240,0.09); border:1px solid rgba(139,124,240,0.26);">
+      <div style="padding:9px 11px; border-radius:9px; background:{{ 'rgba(139,124,240,0.09)' if planned_moves else 'rgba(154,161,171,0.09)' }}; border:1px solid {{ 'rgba(139,124,240,0.26)' if planned_moves else 'var(--border-strong)' }};">
         <div class="row between" style="gap:10px;">
-          <span style="font-size:12.5px; color:var(--purple);">{{ planned_moves|length }} file(s) sitting outside the current naming template</span>
+          <span style="font-size:12.5px; color:{{ 'var(--purple)' if planned_moves else 'var(--muted)' }};">{{ planned_moves|length }} file(s) sitting outside the current naming template</span>
         </div>
         {% if planned_moves %}
         <details style="margin-top:8px;">
@@ -137,16 +139,16 @@
         {% endif %}
       </div>
 
-      <div style="padding:9px 11px; border-radius:9px; background:rgba(139,124,240,0.09); border:1px solid rgba(139,124,240,0.26);">
+      <div style="padding:9px 11px; border-radius:9px; background:{{ 'rgba(139,124,240,0.09)' if local_only_episodes else 'rgba(154,161,171,0.09)' }}; border:1px solid {{ 'rgba(139,124,240,0.26)' if local_only_episodes else 'var(--border-strong)' }};">
         <div class="row between" style="gap:10px;">
-          <span style="font-size:12.5px; color:var(--purple);">{{ local_only_episodes|length }} episode(s) kept after leaving their feed</span>
+          <span style="font-size:12.5px; color:{{ 'var(--purple)' if local_only_episodes else 'var(--muted)' }};">{{ local_only_episodes|length }} episode(s) kept after leaving their feed</span>
         </div>
         {% if local_only_episodes %}
         <details style="margin-top:8px;">
           <summary style="font-size:12px; color:var(--purple); cursor:pointer; font-weight:600;">Review</summary>
           <div class="mono" style="margin-top:8px; display:flex; flex-direction:column; gap:6px; font-size:12px; max-height:220px; overflow-y:auto;">
             {% for e in local_only_episodes %}
-            <div class="muted"><a href="/podcasts/{{ e.podcast_name }}/episodes/{{ e.episode_id }}" style="color:inherit;">{{ e.podcast_name }} — {{ e.title }}</a></div>
+            <div class="muted"><a href="/podcasts/{{ e.podcast_name }}/episodes/{{ e.episode_id|urlencode }}" style="color:inherit;">{{ e.podcast_name }} — {{ e.title }}</a></div>
             {% endfor %}
           </div>
         </details>

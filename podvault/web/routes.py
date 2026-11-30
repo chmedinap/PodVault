@@ -177,6 +177,11 @@ def _safe_redirect_target(path: Optional[str], default: str) -> str:
     return default
 
 
+def _episode_path(name: str, episode_id: str) -> str:
+    """An episode page's URL. Feed GUIDs are often URLs ("/", "?", "#"), so the id is percent-encoded."""
+    return f"/podcasts/{quote(name)}/episodes/{quote(episode_id, safe='')}"
+
+
 @router.get("/", response_class=HTMLResponse)
 def dashboard(
     request: Request, msg: Optional[str] = None, ok: Optional[str] = None,
@@ -189,8 +194,13 @@ def dashboard(
 
     with get_db_connection() as conn:
         queue_totals = jobs_db.get_queue_totals(conn)
+        integrity_job = jobs_db.get_latest_job_by_type(conn, 'integrity_check')
+    # When the checksums were last checked: the Library's one-line answer to "is my archive intact?"
+    last_verified = integrity_job['updated_at'] if integrity_job and integrity_job['status'] == 'success' else None
 
     return templates.TemplateResponse(request, "dashboard.html", {
+        "last_verified": _relative_time(last_verified) if last_verified else None,
+        "integrity_running": bool(integrity_job and integrity_job['status'] in ('pending', 'running')),
         "result": result,
         "visible_podcasts": visible_podcasts,
         "filters": LIBRARY_FILTERS,
@@ -406,7 +416,8 @@ def activity_page(request: Request, filter: str = 'All'):
     })
 
 
-DOWNLOAD_JOB_TYPES = ('download_all', 'download_last')
+# download_episode: one episode, or a set of them (auto-download's new episodes, re-downloading corrupt files)
+DOWNLOAD_JOB_TYPES = ('download_all', 'download_last', 'download_episode')
 
 
 def _avg_episode_size(podcast_info) -> Optional[float]:
@@ -436,7 +447,9 @@ def queue_page(request: Request):
         # downloader.py), not after each file — so for batches spanning more
         # than one commit this list can run ahead of `job['progress']`. Index
         # into it defensively rather than assuming the two stay in lockstep.
-        pending_episodes = services.preview_pending(job['podcast_name']) if job['podcast_name'] else []
+        # Only download_all works through the podcast's whole pending list; the others have no "up next" to preview
+        pending_episodes = (services.preview_pending(job['podcast_name'])
+                            if job['podcast_name'] and job['job_type'] == 'download_all' else [])
         current_index = min(max(job['progress'] - 1, 0), max(len(pending_episodes) - 1, 0))
         current_episode = pending_episodes[current_index] if pending_episodes else None
         up_next = pending_episodes[current_index + 1:] if pending_episodes else []
@@ -444,9 +457,10 @@ def queue_page(request: Request):
         up_next_rows = [
             {
                 'episode': ep,
-                'estimated_size': format_size(avg_size) if avg_size else '—',
+                # "~" is added by the template; None means no estimate yet (shown as "—")
+                'estimated_size': format_size(avg_size) if avg_size else None,
                 'estimated_wait': (
-                    format_duration(estimate.seconds_per_episode * (i + 1)) if estimate.seconds_per_episode else '~'
+                    format_duration(estimate.seconds_per_episode * (i + 1)) if estimate.seconds_per_episode else None
                 ),
             }
             for i, ep in enumerate(up_next)
@@ -461,7 +475,7 @@ def queue_page(request: Request):
             'speed_label': f"~{format_size(estimate.bytes_per_second)}/s" if estimate.bytes_per_second else '~estimating…',
             'eta_label': f"~{format_duration(estimate.eta_seconds)}" if estimate.eta_seconds is not None else '~estimating…',
             'up_next': up_next_rows,
-            'up_next_total_size': format_size(avg_size * len(up_next)) if avg_size else '—',
+            'up_next_total_size': format_size(avg_size * len(up_next)) if avg_size else None,
             'is_paused': get_job_runner().is_paused(job['id']),
             'cover_url': podcast_info.podcast_image_url if podcast_info else None,
         })
@@ -545,9 +559,10 @@ def trigger_id3_retag():
 
 
 @router.post("/storage/integrity-check")
-def trigger_integrity_check():
+def trigger_integrity_check(return_to: Optional[str] = Form(None)):
     job_id = get_job_runner().submit("integrity_check", services.run_integrity_check)
-    return _redirect_with_message("/storage", "Checking file integrity…", ok=True, job_id=job_id)
+    target = _safe_redirect_target(return_to, "/storage")
+    return _redirect_with_message(target, "Checking file integrity…", ok=True, job_id=job_id)
 
 
 @router.post("/storage/redownload-corrupt")
@@ -638,7 +653,7 @@ def verify_podcast(name: str):
     return _redirect_with_message(f"/podcasts/{name}", "Everything checks out, no files are missing", ok=True)
 
 
-@router.post("/podcasts/{name}/episodes/{episode_id}/rename")
+@router.post("/podcasts/{name}/episodes/{episode_id:path}/rename")
 def rename_episode(name: str, episode_id: str, custom_title: str = Form(""), return_to: Optional[str] = Form(None)):
     target = _safe_redirect_target(return_to, f"/podcasts/{name}")
     result = services.rename_episode(name, episode_id, custom_title)
@@ -650,7 +665,58 @@ def rename_episode(name: str, episode_id: str, custom_title: str = Form(""), ret
     return _redirect_with_message(target, message, ok=True)
 
 
-@router.get("/podcasts/{name}/episodes/{episode_id}", response_class=HTMLResponse)
+@router.post("/podcasts/{name}/episodes/{episode_id:path}/redownload")
+def redownload_episode(
+    name: str, episode_id: str, return_to: Optional[str] = Form(None), replace: bool = Form(False),
+):
+    """
+    Fetches THIS episode only (Fase 22) — a true single-episode download via
+    `services.download_episode`, replacing the old approach of marking the
+    episode missing and re-running the whole `download_all` backlog for its
+    podcast. Shared by the podcast-detail row's ↓ action and the episode
+    detail page's "Re-download" button.
+    """
+    target = _safe_redirect_target(return_to, _episode_path(name, episode_id))
+    detail = services.get_episode(name, episode_id)
+    if detail.error:
+        return _redirect_with_message(target, detail.error, ok=False)
+    # A good archived copy is only replaced on purpose: the feed's current file may differ (new ads, a cut).
+    # Missing or corrupt files are fetched straight away.
+    if detail.status == 'downloaded' and detail.checksum_status != 'corrupt' and not replace:
+        episode_page = _episode_path(name, episode_id)
+        return _redirect_with_message(
+            target, "This episode is already archived. Re-download it from its page to replace your copy.",
+            ok=False, action_label="Open episode", action_url=episode_page,
+        )
+
+    job_id = get_job_runner().submit(
+        "download_episode", services.download_episode, name, episode_id,
+        podcast_name=name,
+    )
+    return _redirect_with_message(
+        target, f'Queued "{detail.display_title}" — this episode only.', ok=True,
+        job_id=job_id, action_label="View queue", action_url="/queue",
+    )
+
+
+@router.get("/podcasts/{name}/episodes/{episode_id:path}/audio")
+def episode_audio(name: str, episode_id: str):
+    info = services.get_playback_info(name, episode_id)
+    if not info.success:
+        raise HTTPException(status_code=404, detail=info.error)
+    return _audio_response(info.audio_path)
+
+
+@router.get("/podcasts/{name}/episodes/{episode_id:path}/cover")
+def episode_cover(name: str, episode_id: str):
+    info = services.get_playback_info(name, episode_id)
+    if not info.success or not info.cover_path:
+        raise HTTPException(status_code=404, detail="No cover image available")
+    return FileResponse(info.cover_path)
+
+
+# Registered after the routes with a suffix (/audio, /cover): with {episode_id:path} it would match those too.
+@router.get("/podcasts/{name}/episodes/{episode_id:path}", response_class=HTMLResponse)
 def episode_detail(request: Request, name: str, episode_id: str, msg: Optional[str] = None, ok: Optional[str] = None):
     detail = services.get_episode(name, episode_id)
     if detail.error:
@@ -669,56 +735,6 @@ def episode_detail(request: Request, name: str, episode_id: str, msg: Optional[s
         "msg": msg,
         "ok": ok == '1',
     })
-
-
-@router.post("/podcasts/{name}/episodes/{episode_id}/redownload")
-def redownload_episode(
-    name: str, episode_id: str, return_to: Optional[str] = Form(None), replace: bool = Form(False),
-):
-    """
-    Fetches THIS episode only (Fase 22) — a true single-episode download via
-    `services.download_episode`, replacing the old approach of marking the
-    episode missing and re-running the whole `download_all` backlog for its
-    podcast. Shared by the podcast-detail row's ↓ action and the episode
-    detail page's "Re-download" button.
-    """
-    target = _safe_redirect_target(return_to, f"/podcasts/{name}/episodes/{episode_id}")
-    detail = services.get_episode(name, episode_id)
-    if detail.error:
-        return _redirect_with_message(target, detail.error, ok=False)
-    # A good archived copy is only replaced on purpose: the feed's current file may differ (new ads, a cut).
-    # Missing or corrupt files are fetched straight away.
-    if detail.status == 'downloaded' and detail.checksum_status != 'corrupt' and not replace:
-        episode_page = f"/podcasts/{name}/episodes/{episode_id}"
-        return _redirect_with_message(
-            target, "This episode is already archived. Re-download it from its page to replace your copy.",
-            ok=False, action_label="Open episode", action_url=episode_page,
-        )
-
-    job_id = get_job_runner().submit(
-        "download_episode", services.download_episode, name, episode_id,
-        podcast_name=name,
-    )
-    return _redirect_with_message(
-        target, f'Queued "{detail.display_title}" — this episode only.', ok=True,
-        job_id=job_id, action_label="View queue", action_url="/queue",
-    )
-
-
-@router.get("/podcasts/{name}/episodes/{episode_id}/audio")
-def episode_audio(name: str, episode_id: str):
-    info = services.get_playback_info(name, episode_id)
-    if not info.success:
-        raise HTTPException(status_code=404, detail=info.error)
-    return _audio_response(info.audio_path)
-
-
-@router.get("/podcasts/{name}/episodes/{episode_id}/cover")
-def episode_cover(name: str, episode_id: str):
-    info = services.get_playback_info(name, episode_id)
-    if not info.success or not info.cover_path:
-        raise HTTPException(status_code=404, detail="No cover image available")
-    return FileResponse(info.cover_path)
 
 
 def _audio_response(audio_path: str) -> FileResponse:

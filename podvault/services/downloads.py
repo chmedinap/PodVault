@@ -141,10 +141,19 @@ def download_episode(
 def redownload_episodes(
     podcast_name: str, episode_ids: List[str], progress_callback: Optional[ProgressCallback] = None, job_control=None,
 ) -> DownloadResult:
+    """Force a fresh fetch of each of `episode_ids`, e.g. every corrupt file of one podcast."""
+    return download_episodes(podcast_name, episode_ids, progress_callback, job_control, verb='Re-downloading')
+
+
+def download_episodes(
+    podcast_name: str, episode_ids: List[str], progress_callback: Optional[ProgressCallback] = None, job_control=None,
+    verb: str = 'Downloading',
+) -> DownloadResult:
     """
-    Force a fresh fetch of each of `episode_ids` (e.g. every corrupt file of one
-    podcast), waiting `config.DEFAULT_DELAY_SECONDS` between them like
-    `download_all` does, so a batch doesn't hammer the publisher's server.
+    Download exactly `episode_ids` of one podcast (auto-download's new episodes,
+    or `redownload_episodes`' corrupt ones), waiting `config.DEFAULT_DELAY_SECONDS`
+    between them like `download_all` does, so a batch doesn't hammer the
+    publisher's server.
     """
     total = len(episode_ids)
     downloaded = 0
@@ -154,7 +163,7 @@ def redownload_episodes(
         if idx and config.DEFAULT_DELAY_SECONDS:
             time.sleep(config.DEFAULT_DELAY_SECONDS)
         if progress_callback:
-            progress_callback(idx, total, f"Re-downloading episode {idx + 1} of {total} of '{podcast_name}'")
+            progress_callback(idx, total, f"{verb} episode {idx + 1} of {total} of '{podcast_name}'")
         result = download_episode(podcast_name, episode_id)
         if result.error:  # podcast-level problem (bad name, no DB, missing table): the rest would fail too
             return DownloadResult(success=False, downloaded=downloaded, total=total, error=result.error)

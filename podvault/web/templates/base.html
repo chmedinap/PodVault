@@ -253,7 +253,7 @@
     padding:11px 14px; box-shadow:0 10px 28px rgba(0,0,0,0.4); max-width:380px; font-size:13px;
   }
   .toast { bottom:96px; }
-  .job-strip { bottom:156px; min-width:280px; }
+  .job-strip { bottom:156px; min-width:320px; max-width:440px; }
   .toast-icon { font-size:13px; flex-shrink:0; }
   .toast-ok .toast-icon { color:var(--ok); }
   .toast-err .toast-icon { color:var(--err); }
@@ -268,7 +268,7 @@
   .job-strip-dot.pulse { animation:pf-pulse 1.2s ease-in-out infinite; }
   @keyframes pf-pulse { 0%, 100% { opacity:1; } 50% { opacity:0.35; } }
   .job-strip-text { flex:1; min-width:0; }
-  .job-strip-label { font-weight:600; text-transform:capitalize; }
+  .job-strip-label { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .job-strip-detail {
     font-size:12px; color:var(--dim); font-family:'IBM Plex Mono', monospace;
     overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
@@ -713,6 +713,11 @@ playerSeek.addEventListener('change', function () {
   const jobStrip = document.getElementById('job-strip');
   const jobStripDot = document.getElementById('job-strip-dot');
   const jobStripLabel = document.getElementById('job-strip-label');
+  const JOB_LABELS = {
+    download_all: 'Downloading', download_last: 'Downloading the latest', download_episode: 'Downloading',
+    add_feed: 'Syncing feed', scheduled_sync: 'Syncing feed', integrity_check: 'Checking integrity',
+    id3_check: 'Checking tags', id3_retag: 'Rewriting tags',
+  };
   const jobStripDetail = document.getElementById('job-strip-detail');
   const jobStripBar = document.getElementById('job-strip-bar');
   const jobStripCancel = document.getElementById('job-strip-cancel');
@@ -742,7 +747,7 @@ playerSeek.addEventListener('change', function () {
     lastKnownStatus = job.status;
     if (jobStripDismissed) return;
     const pct = job.total ? Math.round((job.progress / job.total) * 100) : 0;
-    jobStripLabel.textContent = job.job_type.replace(/_/g, ' ');
+    jobStripLabel.textContent = JOB_LABELS[job.job_type] || job.job_type.replace(/_/g, ' ');
     jobStripDetail.textContent = job.message || job.podcast_name || '';
     jobStripBar.style.width = pct + '%';
     jobStripDot.classList.toggle('pulse', job.status === 'running');

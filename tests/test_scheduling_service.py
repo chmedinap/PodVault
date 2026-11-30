@@ -133,19 +133,37 @@ def test_run_due_checks_skips_recently_checked_podcast(isolated_env, feed_df_fac
     assert result.checked == []
 
 
-def test_run_due_checks_triggers_auto_download_job(isolated_env, feed_df_factory, mock_download):
-    _add_podcast(feed_df_factory)
+def test_auto_download_fetches_only_the_new_episodes(isolated_env, feed_df_factory, mock_download):
+    _add_podcast(feed_df_factory)  # ep-1 and ep-2, never downloaded: the back catalog
     services.set_podcast_schedule('test_podcast', interval_hours=6, auto_download=True)
+    with_new = feed_df_factory(episodes=[
+        {'id': 'ep-3', 'title': 'Episode Three', 'published': '2024-01-15'},
+        {'id': 'ep-1', 'title': 'Episode One', 'published': '2024-01-01'},
+        {'id': 'ep-2', 'title': 'Episode Two', 'published': '2024-01-08'},
+    ])
 
-    with patch('podvault.services.feeds.collect_data', return_value=feed_df_factory()), \
+    with patch('podvault.services.feeds.collect_data', return_value=with_new), \
          patch('podvault.download.downloader._download_with_retry', side_effect=mock_download):
         result = services.run_due_checks()
         job = _wait_for_job(config.DB_PATH)
 
     assert result.checked[0].auto_download_triggered
-    assert job['job_type'] == 'download_all'
-    assert job['podcast_name'] == 'test_podcast'
-    assert job['status'] == 'success'
+    assert job['job_type'] == 'download_episode' and job['status'] == 'success'
+    status = {e.episode_id: e.status for e in services.list_episodes('test_podcast').episodes}
+    assert status['ep-3'] == 'downloaded'
+    assert status['ep-1'] != 'downloaded' and status['ep-2'] != 'downloaded'  # the backlog stays put
+
+
+def test_auto_download_queues_nothing_without_new_episodes(isolated_env, feed_df_factory):
+    _add_podcast(feed_df_factory)
+    services.set_podcast_schedule('test_podcast', interval_hours=6, auto_download=True)
+
+    with patch('podvault.services.feeds.collect_data', return_value=feed_df_factory()), \
+         patch('podvault.services.scheduling.get_job_runner') as runner:
+        result = services.run_due_checks()
+
+    assert not result.checked[0].auto_download_triggered
+    runner.return_value.submit.assert_not_called()
 
 
 def test_list_schedules_includes_display_name(isolated_env, feed_df_factory):
@@ -162,8 +180,9 @@ def test_run_due_checks_does_not_queue_a_second_download_for_the_same_podcast(is
     with get_db_connection(config.DB_PATH) as conn:
         jobs_db.create_job(conn, 'still-running', 'download_all', podcast_name='test_podcast')
         jobs_db.mark_job_running(conn, 'still-running')
+    with_new = feed_df_factory(episodes=[{'id': 'ep-3', 'title': 'Episode Three', 'published': '2024-01-15'}])
 
-    with patch('podvault.services.feeds.collect_data', return_value=feed_df_factory()), \
+    with patch('podvault.services.feeds.collect_data', return_value=with_new), \
          patch('podvault.services.scheduling.get_job_runner') as runner:
         result = services.run_due_checks()
 

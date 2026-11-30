@@ -12,6 +12,7 @@ import pandas as pd
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional, Tuple
+from urllib.parse import urljoin, urlparse
 from tqdm import tqdm
 from podvault import config
 from podvault.config import EPISODE_STATUS_NOT_DOWNLOADED, EPISODE_STATUS_DOWNLOADED, EPISODE_STATUS_MISSING
@@ -26,7 +27,7 @@ from podvault.database.transactions import (
     TransactionError
 )
 from podvault.download.extras import episode_extras
-from podvault.validation import validate_feed_url
+from podvault.validation import _is_internal_host, validate_feed_url
 from podvault.download.utils import (
     build_episode_base_filename,
     build_episode_folder_path,
@@ -107,6 +108,43 @@ def _commit_batch_updates(
         raise
 
 
+MAX_REDIRECTS = 10
+
+
+class BlockedAddress(requests.exceptions.InvalidURL):
+    """A feed-supplied URL (or a redirect) pointing at this machine or the local network."""
+
+
+def _check_external(url: str) -> None:
+    parsed = urlparse(url)
+    if parsed.scheme.lower() not in ('http', 'https'):
+        raise BlockedAddress(f"Refusing a non-HTTP address: {url}")
+    if not config.ALLOW_PRIVATE_FEEDS and _is_internal_host(parsed.hostname or ''):
+        raise BlockedAddress(
+            f"Refusing {parsed.hostname}: a local or private network address "
+            "(set PODVAULT_ALLOW_PRIVATE_FEEDS=true to allow your own network)")
+
+
+def _get_external(url: str, **kwargs) -> requests.Response:
+    """
+    `requests.get` for URLs that come from a feed (audio, covers, transcripts):
+    follows redirects itself so every hop is checked, and refuses localhost and
+    private IPs unless PODVAULT_ALLOW_PRIVATE_FEEDS is set. Otherwise a feed could
+    make PodVault fetch from your own network (SSRF).
+    shortcut: literal hosts only, like validate_feed_url; a DNS name that resolves to a
+    private IP still gets through (resolve and pin the IP if that ever matters).
+    """
+    for _ in range(MAX_REDIRECTS + 1):
+        _check_external(url)
+        response = requests.get(url, allow_redirects=False, **kwargs)
+        if not response.is_redirect:
+            return response
+        location = response.headers.get('Location', '')
+        response.close()
+        url = urljoin(url, location)
+    raise requests.TooManyRedirects(f"More than {MAX_REDIRECTS} redirects")
+
+
 def _download_image(image_url: str, image_path: Path) -> bool:
     """
     Download an image from a URL and save it to a file path.
@@ -120,7 +158,7 @@ def _download_image(image_url: str, image_path: Path) -> bool:
     """
     try:
         logger.debug(f"Downloading image from {image_url} to {image_path}")
-        response = requests.get(image_url, stream=True, timeout=config.DOWNLOAD_TIMEOUT)
+        response = _get_external(image_url, stream=True, timeout=config.DOWNLOAD_TIMEOUT)
         response.raise_for_status()
         
         # Determine file extension from URL or Content-Type
@@ -199,7 +237,7 @@ def _download_to(episode_url: str, file_path: Path) -> None:
     for attempt in range(max_retries):
         try:
             logger.debug(f"Download attempt {attempt + 1}/{max_retries} for {episode_url}")
-            response = requests.get(episode_url, stream=True, timeout=config.DOWNLOAD_TIMEOUT)
+            response = _get_external(episode_url, stream=True, timeout=config.DOWNLOAD_TIMEOUT)
             response.raise_for_status()
             
             # Get file size from Content-Length header if available
@@ -251,6 +289,10 @@ def _download_to(episode_url: str, file_path: Path) -> None:
         except requests.HTTPError as e:
             # HTTP errors (4xx, 5xx) are usually not transient, don't retry
             logger.error(f"HTTP error downloading {episode_url}: {e}")
+            raise
+
+        except BlockedAddress as e:  # a refusal, not a network hiccup: retrying won't change it
+            logger.error(f"Not downloading {episode_url}: {e}")
             raise
             
         # Must come before `except OSError`: RequestException subclasses OSError, so a connection

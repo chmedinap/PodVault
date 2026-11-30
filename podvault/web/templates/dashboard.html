@@ -2,11 +2,109 @@
 {% block title %}Library - PodVault{% endblock %}
 {% block topbar_title %}Library{% endblock %}
 {% block topbar_subtitle %}{{ result.podcasts|length }} podcast(s) · {{ result.total_episode_count }} episode(s){% endblock %}
+{% block extra_head %}
+<style>
+  .health {
+    display:flex; align-items:center; gap:14px; padding:16px 18px; margin-bottom:12px;
+    border:1px solid var(--border); border-radius:12px; background:var(--panel);
+  }
+  .health-dot { width:10px; height:10px; border-radius:99px; background:var(--dim); flex-shrink:0; }
+  .health-text { flex:1; min-width:0; }
+  .health-title { font-size:15px; font-weight:600; }
+  .health-detail { font-size:13px; color:var(--muted); margin-top:2px; }
+  .health-action { flex-shrink:0; }
+  .health-ok .health-dot { background:var(--ok); }
+  .health-ok .health-title { color:var(--ok); }
+  .health-warn { background:var(--warn-bg); border-color:rgba(224,161,58,0.35); }
+  .health-warn .health-dot { background:var(--warn); }
+  .health-warn .health-title { color:var(--warn); }
+  .health-err { background:var(--err-bg); border-color:rgba(224,82,74,0.35); }
+  .health-err .health-dot { background:var(--err); }
+  .health-err .health-title { color:var(--err); }
+  .lib-stats { display:flex; flex-wrap:wrap; gap:6px 18px; margin:0 0 18px 2px; font-size:13px; color:var(--muted); }
+  .lib-stats .mono { color:var(--text); }
+  .lib-stats a { color:var(--muted); }
+  .lib-stats a:hover { color:var(--text); }
+  .add-card { padding:0; }
+  .add-card summary {
+    display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; padding:14px 18px; cursor:pointer; list-style:none; border-radius:12px;
+  }
+  .add-card summary::-webkit-details-marker { display:none; }
+  .add-card summary::before { content:'+'; font-family:'IBM Plex Mono', monospace; color:var(--accent); width:12px; }
+  .add-card[open] summary::before { content:'−'; }
+  .add-card summary:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .add-title { font-size:14px; font-weight:600; }
+  .add-hint { font-size:13px; color:var(--dim); }
+  .add-body { padding:0 18px 18px; }
+  @media (max-width: 860px) {
+    .health { flex-wrap:wrap; }
+    .health-action { width:100%; }
+    .health-action .btn, .health-action button { width:100%; justify-content:center; }
+  }
+</style>
+{% endblock %}
 {% block content %}
 {% include '_low_disk_banner.html' %}
 
-<div class="card" id="add-podcast">
-  <h2 style="margin-top:0">Add podcast</h2>
+{% set corrupt = result.total_corrupt or 0 %}
+{% set missing = result.total_missing or 0 %}
+{% set downloaded = result.total_downloaded or 0 %}
+
+{% if result.podcasts %}
+{# One line that answers "is my archive complete and intact?" before anything else #}
+{% if corrupt or missing %}{% set tone = 'err' if corrupt else 'warn' %}
+{% elif downloaded and last_verified %}{% set tone = 'ok' %}
+{% else %}{% set tone = 'neutral' %}{% endif %}
+<section class="health health-{{ tone }}" aria-label="Archive health">
+  <span class="health-dot" aria-hidden="true"></span>
+  <div class="health-text">
+    {% if corrupt or missing %}
+    <div class="health-title">
+      {% if corrupt %}{{ corrupt }} corrupt file{{ 's' if corrupt != 1 }}{% endif %}{% if corrupt and missing %} · {% endif %}{% if missing %}{{ missing }} missing on disk{% endif %}
+    </div>
+    <div class="health-detail">Re-download them from Storage, or check that the downloads disk is mounted.</div>
+    {% elif not downloaded %}
+    <div class="health-title">Nothing downloaded yet</div>
+    <div class="health-detail">Open a podcast and download its latest episode, or turn on auto-refresh to get new ones as they come out.</div>
+    {% elif last_verified %}
+    <div class="health-title">Archive intact</div>
+    <div class="health-detail">
+      {{ downloaded }} downloaded episode{{ 's' if downloaded != 1 }}, checksums last checked {{ last_verified }}{% if result.total_local_only %} · {{ result.total_local_only }} kept after leaving their feed{% endif %}
+    </div>
+    {% else %}
+    <div class="health-title">Not checked yet</div>
+    <div class="health-detail">{{ downloaded }} downloaded episode{{ 's' if downloaded != 1 }}; their checksums haven't been verified.</div>
+    {% endif %}
+  </div>
+  <div class="health-action">
+    {% if corrupt or missing %}
+    <a href="/storage" class="btn btn-sm">Fix in Storage →</a>
+    {% elif downloaded %}
+    <form method="post" action="/storage/integrity-check" class="inline">{{ csrf_field() }}
+      <input type="hidden" name="return_to" value="/">
+      <button type="submit" class="{{ 'secondary ' if last_verified }}btn-sm" {{ 'disabled' if integrity_running }}>
+        {{ 'Checking…' if integrity_running else ('Check again' if last_verified else 'Check integrity') }}
+      </button>
+    </form>
+    {% endif %}
+  </div>
+</section>
+
+<p class="lib-stats">
+  <span><span class="mono">{{ result.podcasts|length }}</span> podcast{{ 's' if result.podcasts|length != 1 }} ({{ scheduled_count }} auto-refreshed)</span>
+  <span><span class="mono">{{ downloaded }}</span> of <span class="mono">{{ result.total_episode_count }}</span> episodes downloaded</span>
+  <span><span class="mono">{{ result.total_size_bytes|filesize }}</span> on disk</span>
+  <a href="/queue"><span class="mono">{{ queue_totals.pending_episodes }}</span> in the queue{% if queue_totals.running_jobs %}, {{ queue_totals.running_jobs }} running{% endif %}</a>
+</p>
+{% endif %}
+
+{# Collapsed once there's a library: adding is occasional. The top bar's "+ Add podcast" opens it. #}
+<details class="card add-card" id="add-podcast" {{ 'open' if (not result.podcasts or found) }}>
+  <summary>
+    <span class="add-title">Add podcast</span>
+    <span class="add-hint">RSS or Apple Podcasts link, a name, or an OPML file</span>
+  </summary>
+  <div class="add-body">
   <form method="post" action="/podcasts" class="row">{{ csrf_field() }}
     <input type="url" name="feed_url" placeholder="https://feeds.example.com/podcast.rss" required style="flex:1; min-width:280px;">
     <button type="submit">Add</button>
@@ -45,41 +143,14 @@
     <a href="/export/opml" class="secondary btn-sm" title="The original feeds, to subscribe to them in another app">Export subscriptions (OPML)</a>
     <a href="/feeds.opml" class="secondary btn-sm" title="PodVault's own feeds of your archive, to listen in a podcast app">Archive feeds (OPML)</a>
   </div>
-</div>
+  </div>
+</details>
 
 {% if result.error %}
 <div class="card"><p class="muted" style="margin:0;">{{ result.error }}</p></div>
 {% elif not result.podcasts %}
 <div class="card"><p class="muted" style="margin:0;">No podcasts yet. Add one above.</p></div>
 {% else %}
-
-<div class="grid-stats" style="margin-bottom:22px;">
-  <div class="stat-card">
-    <div class="stat-label">Podcasts</div>
-    <div class="stat-value">{{ result.podcasts|length }}</div>
-    <div class="stat-hint">{{ scheduled_count }} with auto-refresh</div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-label">Downloaded</div>
-    <div class="stat-value stat-value-ok">{{ result.total_downloaded }}</div>
-    <div class="stat-hint">of {{ result.total_episode_count }} episodes</div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-label">Missing on disk</div>
-    <div class="stat-value stat-value-warn">{{ result.total_missing }}</div>
-    <div class="stat-hint">{{ result.total_size_bytes|filesize }} on disk</div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-label">In queue</div>
-    <div class="stat-value stat-value-accent">{{ queue_totals.pending_episodes }}</div>
-    <div class="stat-hint">{{ queue_totals.running_jobs }} running now</div>
-  </div>
-  <a href="/storage" class="stat-card" style="text-decoration:none; color:inherit;">
-    <div class="stat-label">Archive health</div>
-    <div class="stat-value {{ 'stat-value-warn' if result.total_corrupt else 'stat-value-ok' }}">{{ result.total_corrupt }}</div>
-    <div class="stat-hint">corrupt · {{ result.total_local_only }} local-only kept</div>
-  </a>
-</div>
 
 <div class="row between" style="margin-bottom:16px; flex-wrap:wrap; gap:10px;">
   <div class="row" style="gap:8px; flex-wrap:wrap;">
@@ -135,4 +206,28 @@
 </div>
 {% endif %}
 {% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+// The top bar's "+ Add podcast" (/#add-podcast) opens the collapsed card and puts the cursor in it
+(function () {
+  const card = document.getElementById('add-podcast');
+  function openAdd() {
+    if (window.location.hash !== '#add-podcast') return;
+    card.open = true;
+    card.querySelector('input[name="feed_url"]').focus();
+  }
+  document.querySelectorAll('a[href="/#add-podcast"]').forEach(function (link) {
+    link.addEventListener('click', function (event) {
+      if (window.location.pathname !== '/') return;
+      event.preventDefault();
+      history.replaceState(null, '', '/#add-podcast');
+      openAdd();
+    });
+  });
+  window.addEventListener('hashchange', openAdd);
+  openAdd();
+})();
+</script>
 {% endblock %}

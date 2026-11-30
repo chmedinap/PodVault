@@ -106,13 +106,13 @@
     <div class="ep-date mono muted" style="font-size:12px;">{{ '#' ~ (ep.episode_number|episode_number) if ep.episode_number else (ep.published | published_date if ep.published else '—') }}</div>
 
     <div class="ep-title ep-row-title">
-      <a href="/podcasts/{{ podcast_name }}/episodes/{{ ep.episode_id }}" style="min-width:0; color:inherit; display:block;">
+      <a href="/podcasts/{{ podcast_name }}/episodes/{{ ep.episode_id|urlencode }}" style="min-width:0; color:inherit; display:block;">
         <div class="row" style="gap:8px; align-items:baseline;">
           <div class="ellipsis" style="font-size:13.5px; font-weight:500; max-width:none;">{{ ep.custom_title or ep.title }}</div>
           {% if not ep.in_feed %}<span class="chip chip-purple" style="flex-shrink:0;">local only</span>{% endif %}
         </div>
       </a>
-      <form method="post" action="/podcasts/{{ podcast_name }}/episodes/{{ ep.episode_id }}/rename"
+      <form method="post" action="/podcasts/{{ podcast_name }}/episodes/{{ ep.episode_id|urlencode }}/rename"
             class="ep-row-rename-form" data-episode="{{ ep.episode_id }}" style="display:none; gap:6px; margin-top:6px;">{{ csrf_field() }}
         <input type="hidden" name="return_to" value="/podcasts/{{ podcast_name }}?page={{ page }}&ep_filter={{ active_ep_filter }}">
         <input type="text" name="custom_title" value="{{ ep.custom_title or ep.title }}" class="ep-rename-input"
@@ -133,7 +133,7 @@
               aria-label="Rename {{ ep.custom_title or ep.title }}" title="Rename">✎</button>
       {% if ep.status != 'downloaded' %}
       {# Archived episodes are only replaced from their own page, behind a confirm #}
-      <form method="post" action="/podcasts/{{ podcast_name }}/episodes/{{ ep.episode_id }}/redownload" class="inline">{{ csrf_field() }}
+      <form method="post" action="/podcasts/{{ podcast_name }}/episodes/{{ ep.episode_id|urlencode }}/redownload" class="inline">{{ csrf_field() }}
         <input type="hidden" name="return_to" value="/podcasts/{{ podcast_name }}?page={{ page }}&ep_filter={{ active_ep_filter }}">
         <button type="submit" class="secondary" style="padding:5px 8px; font-size:13px;"
                 aria-label="Download {{ ep.custom_title or ep.title }}" title="Download this episode">↓</button>
