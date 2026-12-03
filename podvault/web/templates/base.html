@@ -363,7 +363,7 @@
   body.demo [data-open-dialog], body.demo .ep-row-rename-toggle, body.demo .demo-hide,
   body.demo #add-podcast, body.demo a[href="/#add-podcast"] { display:none !important; }
 </style>
-<script>
+<script nonce="{{ csp_nonce() }}">
   // Fase 25: a background request answered 401 means the session ended (or was signed out in
   // another tab) — go sign in again and come back here, instead of silently doing nothing.
   window.podvaultCheckAuth = function (response) {
@@ -372,6 +372,11 @@
     }
     return response;
   };
+  // Covers from a publisher's server may be gone: hide a broken <img data-hide-broken> (registered
+  // here in <head>, before any image loads; 'error' doesn't bubble, so listen while capturing)
+  document.addEventListener('error', function (event) {
+    if (event.target.matches && event.target.matches('img[data-hide-broken]')) event.target.style.display = 'none';
+  }, true);
   // 1.5.0: background POSTs send the CSRF token from the <meta> tag (web/security.py)
   window.podvaultCsrfHeaders = function () {
     var meta = document.querySelector('meta[name="csrf-token"]');
@@ -501,7 +506,7 @@
   <button type="button" id="job-strip-dismiss" class="job-strip-dismiss" aria-label="Dismiss">✕</button>
 </div>
 
-<script>
+<script nonce="{{ csp_nonce() }}">
 (function () {
   const sidebar = document.getElementById('sidebar');
   const backdrop = document.getElementById('sidebar-backdrop');

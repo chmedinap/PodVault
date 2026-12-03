@@ -32,7 +32,7 @@
     <div class="sched-grid">
       <a href="/podcasts/{{ s.podcast_name }}" class="sched-podcast" style="display:flex; align-items:center; gap:11px; min-width:0; color:inherit;">
         <div class="cover-placeholder" style="position:relative; overflow:hidden; width:34px; height:34px; flex-shrink:0; border-radius:8px; background:{{ cover_gradient(s.podcast_name) }};">
-          {% if s.podcast_image_url %}<img src="{{ s.podcast_image_url }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none';">{% endif %}
+          {% if s.podcast_image_url %}<img src="{{ s.podcast_image_url }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" data-hide-broken>{% endif %}
         </div>
         <div style="min-width:0;">
           <div style="font-size:13px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ s.display_name or s.podcast_name }}</div>
@@ -65,7 +65,7 @@
 </div>
 {% endif %}
 
-<script>
+<script nonce="{{ csp_nonce() }}">
 document.querySelectorAll('.schedule-row-form').forEach(function (form) {
   form.querySelectorAll('input[type=radio], input[type=checkbox]').forEach(function (input) {
     input.addEventListener('change', function () { form.submit(); });

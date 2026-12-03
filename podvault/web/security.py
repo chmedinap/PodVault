@@ -8,6 +8,11 @@ Browser-facing hardening that applies with or without the login:
   Requests with neither header (curl, scripts) are not browsers and pass.
 - Every response gets `X-Frame-Options: DENY` (no framing → no clickjacking)
   and `X-Content-Type-Options: nosniff`.
+- Content-Security-Policy: scripts run only if they carry this response's
+  nonce (templates use `csp_nonce()`), so a script injected into a page
+  (an XSS, or a proxy such as Cloudflare adding its own) doesn't run.
+  Styles may be inline (style="" is everywhere); covers come from any
+  http(s) host, as feeds point to them; everything else is same-origin.
 - Requests for a host name PodVault doesn't answer to are refused (DNS
   rebinding: an attacker's domain re-resolved to your PodVault would make
   its page "same-origin" and pass the cross-site check). Rebinding needs a
@@ -41,6 +46,16 @@ _LOCAL_SUFFIXES = ('.local', '.lan', '.home.arpa', '.internal', '.localhost')
 
 _SAFE_METHODS = ('GET', 'HEAD', 'OPTIONS')
 _SECURITY_HEADERS = [(b'x-frame-options', b'DENY'), (b'x-content-type-options', b'nosniff')]
+# FastAPI's own API pages load Swagger/ReDoc from a CDN; they hold no data, so they keep working without the CSP
+_CSP_EXEMPT_PATHS = ('/docs', '/docs/oauth2-redirect', '/redoc')
+
+
+def content_security_policy(nonce: str) -> str:
+    return (f"default-src 'self'; script-src 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' https: http: data:; media-src 'self'; font-src 'self'; connect-src 'self'; "
+            "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+
+
 # Demo: audio plays in the web player only; the own feeds' audio would make the demo a podcast host
 _DEMO_REFUSED_PATH = re.compile(r'^/podcasts/[^/]+/feed/audio/?$')
 _DEMO_REFUSAL = (b'This is a read-only demo of PodVault: nothing can be changed here.\n'
@@ -157,6 +172,9 @@ class SecurityMiddleware:
         if issue_cookie:
             csrf_token = new_csrf_token()
         scope.setdefault('state', {})['csrf_token'] = csrf_token
+        csp_nonce = secrets.token_urlsafe(16)
+        scope['state']['csp_nonce'] = csp_nonce
+        csp = None if scope.get('path') in _CSP_EXEMPT_PATHS else content_security_policy(csp_nonce)
 
         async def send_with_headers(message):
             if message['type'] == 'http.response.start':
@@ -164,6 +182,8 @@ class SecurityMiddleware:
                 message['headers'] = list(message.get('headers', [])) + [
                     header for header in _SECURITY_HEADERS if header[0] not in present
                 ]
+                if csp and b'content-security-policy' not in present:  # archived transcripts bring their own (sandbox)
+                    message['headers'].append((b'content-security-policy', csp.encode()))
                 if config.DEMO:
                     message['headers'].append((b'x-robots-tag', b'noindex, nofollow'))
                 if issue_cookie:

@@ -17,7 +17,7 @@
     {% for p in podcasts %}
     <a href="/podcasts/{{ p.name }}" class="row" style="gap:12px; padding:8px 0; border-top:1px solid var(--border); color:inherit;">
       <span class="cover-placeholder" style="position:relative; overflow:hidden; width:36px; height:36px; flex-shrink:0; border-radius:8px; background:{{ cover_gradient(p.name) }};">
-        {% if p.podcast_image_url %}<img src="{{ p.podcast_image_url }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none';">{% endif %}
+        {% if p.podcast_image_url %}<img src="{{ p.podcast_image_url }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" data-hide-broken>{% endif %}
       </span>
       <span style="flex:1; min-width:0; font-weight:600; color:var(--accent);">{{ p.display_name or p.name }}</span>
       <span class="muted mono" style="font-size:12px;">{{ p.total_episodes or 0 }} episodes</span>

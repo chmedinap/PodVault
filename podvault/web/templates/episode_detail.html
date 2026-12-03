@@ -10,10 +10,10 @@
 <div class="row" style="align-items:flex-start; gap:22px; flex-wrap:wrap; margin-bottom:22px;">
   <div class="cover-placeholder" style="width:148px; height:148px; flex-shrink:0; position:relative; overflow:hidden; background:{{ cover_gradient(podcast_name) }};">
     {% if podcast_info and podcast_info.podcast_image_url %}
-    <img src="{{ podcast_info.podcast_image_url }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none';">
+    <img src="{{ podcast_info.podcast_image_url }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" data-hide-broken>
     {% endif %}
     {% if episode.status == 'downloaded' %}
-    <img src="/podcasts/{{ podcast_name }}/episodes/{{ episode.episode_id|urlencode }}/cover" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none';">
+    <img src="/podcasts/{{ podcast_name }}/episodes/{{ episode.episode_id|urlencode }}/cover" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" data-hide-broken>
     {% elif not (podcast_info and podcast_info.podcast_image_url) %}
     episode art
     {% endif %}
@@ -132,7 +132,7 @@
 </dialog>
 {% endif %}
 
-<script>
+<script nonce="{{ csp_nonce() }}">
 const copyBtn = document.getElementById('copy-path-btn');
 if (copyBtn) {
   copyBtn.addEventListener('click', function () {

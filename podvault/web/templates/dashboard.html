@@ -171,7 +171,7 @@
   <a href="/podcasts/{{ p.name }}" style="display:flex; flex-direction:column; gap:10px; color:inherit;">
     <div class="cover-placeholder" style="position:relative; aspect-ratio:1/1; background:{{ cover_gradient(p.name) }}; padding:10px; align-items:flex-end;">
       {% if p.podcast_image_url %}
-      <img src="{{ p.podcast_image_url }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:11px;" onerror="this.style.display='none';">
+      <img src="{{ p.podcast_image_url }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:11px;" data-hide-broken>
       {% else %}
       cover art
       {% endif %}
@@ -209,7 +209,7 @@
 {% endblock %}
 
 {% block extra_scripts %}
-<script>
+<script nonce="{{ csp_nonce() }}">
 // The top bar's "+ Add podcast" (/#add-podcast) opens the collapsed card and puts the cursor in it
 (function () {
   const card = document.getElementById('add-podcast');

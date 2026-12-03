@@ -104,6 +104,15 @@ def csrf_field(context) -> Markup:
 
 
 templates.env.globals['csrf_token'] = csrf_token
+
+
+@pass_context
+def csp_nonce(context) -> str:
+    """This response's script nonce (web/security.py): every <script> needs nonce="{{ csp_nonce() }}"."""
+    return getattr(context['request'].state, 'csp_nonce', '')
+
+
+templates.env.globals['csp_nonce'] = csp_nonce
 templates.env.globals['min_free_gb'] = lambda: f'{config.MIN_FREE_GB:g}'
 templates.env.globals['csrf_field'] = csrf_field
 templates.env.filters['filesize'] = format_size

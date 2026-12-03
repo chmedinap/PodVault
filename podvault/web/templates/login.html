@@ -137,7 +137,7 @@
 
   <div class="login-version">PodVault v{{ app_version }}</div>
 </div>
-<script>
+<script nonce="{{ csp_nonce() }}">
 (function () {
   document.documentElement.classList.add('js');
   const password = document.getElementById('password');

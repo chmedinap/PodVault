@@ -35,7 +35,7 @@
   </div>
   <div class="row" style="gap:14px; align-items:center;">
     <div class="cover-placeholder" style="position:relative; overflow:hidden; width:64px; height:64px; flex-shrink:0; border-radius:10px; background:{{ cover_gradient(d.job.podcast_name or '') }};">
-      {% if d.cover_url %}<img src="{{ d.cover_url }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none';">{% endif %}
+      {% if d.cover_url %}<img src="{{ d.cover_url }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" data-hide-broken>{% endif %}
     </div>
     <div style="flex:1; min-width:240px; display:flex; flex-direction:column; gap:7px;">
       <div style="font-size:14px; font-weight:600;">{{ d.current_episode.custom_title or d.current_episode.title if d.current_episode else (d.job.message or 'preparing…') }}</div>
