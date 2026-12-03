@@ -6,7 +6,7 @@ from setuptools import setup, find_packages
 
 setup(
     name='podvault',
-    version='1.8.0',
+    version='1.8.1',
     description='A podcast archiving tool: download, organize, and preserve podcast episodes from RSS feeds',
     url='https://podvault.dev',
     project_urls={'Source': 'https://github.com/chmedinap/PodVault'},
