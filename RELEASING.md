@@ -38,6 +38,10 @@ In PodVault-web: `VERSION` (and `LATEST_FEATURE` for a feature release) in `src/
 
 If an update needs something from users (a new variable, a changed default), say so at the top of the release notes.
 
+## 5. Public demo
+
+Update https://demo.podvault.dev to the new image (pinned by digest): the steps are in Carlos's private notes, `~/Documents/GitHub/demos-server/DEMO-RUNBOOK.md`. Then open the demo and play an episode.
+
 ## If a release is broken
 
 1. Point `latest` back at the previous release, so new pulls get a working image:
