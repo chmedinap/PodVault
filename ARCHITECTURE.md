@@ -367,7 +367,7 @@ The single place business logic lives, shared by the CLI and the web routes (ext
 
 | Module | Responsibility |
 |---|---|
-| `feeds.py` | `add_feed`, `process_feeds_file`, `process_single_feed`; preserves download state and retains removed episodes across re-syncs; identifies a podcast by its feed URL; follows `<itunes:new-feed-url>` (`_follow_moved_feed`); `repoint_feed` (manual move); `find_podcasts` (Apple's directory search); counts `new_episodes` |
+| `feeds.py` | `add_feed`, `process_feeds_file`, `process_single_feed`; preserves download state and retains removed episodes across re-syncs; identifies a podcast by its feed URL; follows `<itunes:new-feed-url>` (`_follow_moved_feed`); `repoint_feed` (manual move); `find_podcasts` (Apple's directory search); counts `new_episodes`; `_repair_blank_ids` (GUID-less feeds stored before 1.8.0) |
 | `downloads.py` | `download_all` / `download_last` / `download_episode` (single episode, always a fresh fetch), `redownload_episodes` (paced, for corrupt files), `preview_pending`; every download entry point refuses to start below `PODVAULT_MIN_FREE_GB` |
 | `episodes.py` | List/get episodes (incl. on-demand duration + ID3 completeness), `rename_episode`, `search_episodes` (escaped `LIKE` across every podcast table) |
 | `podcasts.py` | `list_podcasts`, `get_podcast_info`, `get_status` — per-podcast aggregates in one SQL query |
@@ -903,6 +903,19 @@ Version 1.7.0; the decisions are in ROADMAP.md, Phase 30.
 
 **Queue.** `DOWNLOAD_JOB_TYPES` includes `download_episode`; only `download_all` jobs get the `preview_pending` "up next" list. `base.html` maps job types to labels (`JOB_LABELS`).
 
+## Read-Only Demo Mode and GUID-less Feeds (Fase 31)
+
+Version 1.8.0; the decisions are in ROADMAP.md, Phase 31.
+
+**Demo mode.** `config.DEMO` (`PODVAULT_DEMO`). It's meant only for the public demo: it isn't in the user docs.
+- `SecurityMiddleware` (`web/security.py`), after the host check: any method other than GET/HEAD, and any path matching `_DEMO_REFUSED_PATH` (`/podcasts/<name>/feed/audio`), gets a plain-text 403. Every response gets `X-Robots-Tag: noindex, nofollow`. The check runs before routing, so it covers every route, present and future, including `/login` and the job endpoints.
+- `cli.serve` doesn't start the scheduler, and skips the "no login" warning.
+- `dashboard()` ignores `?find=` (the Apple directory search). The other outbound calls (`downloader`, `collection`, `notify`) are reachable only from POST routes or the scheduler. `tests/test_demo.py` renders every page with `requests` patched to fail.
+- Templates: the global `demo()` puts `class="demo"` on `<body>` and shows a banner. CSS in `base.html` hides buttons inside `form[method="post"]`, `[data-open-dialog]`, the rename toggle, `#add-podcast`, the top bar's add link and `.demo-hide`. A script disables fields inside POST forms, so they show their values but can't be edited.
+- Deployment: the library (audio + database) is built ahead of time with the image itself, so stored paths are `/app/data/...`. The audio is mounted read-only and the database is copied into a writable `/app/data` at start. Run it as a non-root user (`user:` in compose): the image runs as root by default.
+
+**Episode ids for items without `<guid>`.** `collect_data` sets `id` to `link_direct`, else `link`, else `title` when feedparser gives none. `_repair_blank_ids(conn, table)` (`services/feeds.py`) runs in `process_single_feed` before `_known_episode_ids`, so repaired rows aren't new. It sets `id = COALESCE(NULLIF(link_direct,''), NULLIF(link,''), title)` on rows whose id is `''` or NULL. When more than one row had a blank id, it also resets `status` and the tracking columns (except `custom_title`).
+
 ## Deployment (Docker)
 
 `Dockerfile` builds a single `python:3.11-slim` image running `podvault serve --host 0.0.0.0`; `docker-compose.yml` maps one host directory (`./data`) onto `/app/data` in the container. Dependencies come from `requirements.txt` (exact versions, audited with `pip-audit`; regenerate it before a release), installed in their own cached layer, then the app with `--no-deps` and a `pip check`. There's no separate worker container — the same in-process `JobRunner` (Fase 0) that backs local usage runs inside the single container, which is enough for a single-user app with at most a couple of concurrent downloads.
@@ -932,6 +945,7 @@ Version 1.7.0; the decisions are in ROADMAP.md, Phase 30.
 | `PODVAULT_MIN_FREE_GB` | `config.MIN_FREE_GB` | `5` (`0` = off) |
 | `PODVAULT_NTFY_URL` / `PODVAULT_NTFY_TOKEN` | `config.NTFY_URL` / `config.NTFY_TOKEN` | unset (no ntfy notifications) |
 | `PODVAULT_WEBHOOK_URL` | `config.WEBHOOK_URL` | unset (no webhook) |
+| `PODVAULT_DEMO` | `config.DEMO` | `false` (only for the public demo: read-only, no scheduler) |
 
 The `HEALTHCHECK` polls the unauthenticated `/healthz`. A multi-arch image (linux/amd64 + linux/arm64) is published as `martitoci/podvault`, built with `docker buildx build --platform linux/amd64,linux/arm64 ... --push` — the Dockerfile itself is architecture-neutral.
 
@@ -946,10 +960,11 @@ Unset, every one of these matches the original hardcoded default exactly — run
 5. **Cross-site requests** (Fase 28), with or without the login: every POST form and `fetch()` carries a CSRF token tied to the browser; requests for a host name PodVault doesn't answer to are refused (DNS rebinding); cross-site POSTs are refused by header as well; no page can be framed. See [Fase 28](#self-maintaining-archive-and-definitive-csrf-fix-fase-28)
 6. **Feed tokens**: PodVault's own feeds (Fase 24) accept a `?token=` instead of the login, for podcast apps. The token is read-only and scoped to feed/audio/artwork/transcript/chapters GETs, rotates with the password, and travels in URLs, so treat feed URLs as secrets
 7. **Untrusted XML**: OPML is size-capped with DOCTYPE/ENTITY declarations rejected before parsing; feeds that declare entities aren't parsed for episode metadata
-8. **Server-side fetches**: feed and transcript URLs go through `validate_feed_url` (no `localhost`/private/link-local IP literals unless `PODVAULT_ALLOW_PRIVATE_FEEDS=true`). Known gap: episode audio (enclosure) URLs aren't checked, and DNS names that resolve to internal addresses aren't resolved first
+8. **Server-side fetches**: feed URLs go through `validate_feed_url`, and audio, cover, transcript and chapter URLs through `_get_external` at every redirect (Fase 30): no `localhost`/private/link-local IP literals unless `PODVAULT_ALLOW_PRIVATE_FEEDS=true`. Known gap: DNS names that resolve to internal addresses aren't resolved first
 9. **Feed content served back**: feed HTML is never rendered as HTML; archived HTML transcripts are served with `Content-Security-Policy: sandbox`
 10. **Secrets**: The password is never logged or rendered (the Settings page shows only whether it's set); notification URLs are shown only as "set", and URLs inside notifications are cut to their host
 11. **File Permissions**: Appropriate file system permissions
+12. **Public demo** (Fase 31): `PODVAULT_DEMO=true` refuses every request but GET/HEAD before routing, starts no background work and makes no outbound requests. It's the only supported way to expose PodVault to strangers
 
 ## User Interfaces
 

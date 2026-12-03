@@ -610,6 +610,27 @@ Version 1.7.0. Found while recapturing the website's screenshots against 1.6.0 w
 
 ---
 
+## Phase 31 — A public read-only demo; feeds without GUIDs archive every episode ✅ IMPLEMENTED
+
+Version 1.8.0. PodVault gets a public live demo at demo.podvault.dev. The app is built for a home network ("never expose it"), so the demo needs a mode that makes it safe to put on the internet. Building the demo's library turned up a bug that affects real archives.
+
+**Demo mode (`PODVAULT_DEMO=true`).** One shared, preloaded library, read-only.
+- *Decisions (user, 2026-12-03):* read-only instead of a private sandbox per visitor (PetHealth's model): nobody can type or upload anything, so there's nothing to isolate, expire or rate-limit, and no feeds to add means no outbound requests a stranger could trigger. Content: Creative Commons / public-domain podcasts only, a few short episodes (Open Minds … from Creative Commons, CC BY; two LibriVox collections, public domain; 13 episodes, ~120 MB), for redistribution rights and to keep audio traffic small. PodVault's own feeds stay visible (`feed.xml`) but their audio is refused, so the demo can't be used as a podcast host; audio plays in the web player only.
+- *How:* the security middleware allows only GET/HEAD (an allowlist of methods, so a POST route added later is covered without touching the demo code) and refuses `/podcasts/*/feed/audio`; every response gets `X-Robots-Tag: noindex, nofollow`. `serve` doesn't start the scheduler (no checks, downloads, backups or notifications). The Library's Apple search (`/?find=`), the one GET that contacted another server, is off. The UI shows a banner, hides every action button (CSS on `form[method=post]` buttons and dialog openers) and disables form fields, so settings and schedules stay readable.
+- *Not built, on purpose:* refusing to start over real data (demo mode only makes an install read-only, which is harmless), per-visitor rate limits and upload limits (there's no entry point and no upload).
+- *Not documented for users* (only in ARCHITECTURE): it isn't meant for a real install.
+- *Alternative considered:* a sandbox per visitor, where you could add a feed and download. Rejected: it would make the demo download arbitrary URLs from the internet on a stranger's request.
+
+**Bug: feeds without `<guid>` (LibriVox and others).** feedparser gives such items no id, and `collect_data` stored `''` for every episode. Every lookup by id matched all of them: downloading one episode marked the whole podcast downloaded, every row pointing at that one file. Someone archiving a LibriVox book saw 29 episodes downloaded and had 1. Now an item without a GUID gets its audio URL as id (then its link, then its title), like podcast apps do. Tables already stored with blank ids are repaired on the next sync (`_repair_blank_ids`): the rows take the same id, and when several shared the blank id their download state is reset to not downloaded (it can't be trusted); the file stays on disk. A single blank-id row keeps its state. Repaired episodes don't count as new, so auto-download doesn't fetch them.
+
+**Smaller fix.** On phones, a long podcast name without spaces (`open_minds__from_creative_commons`) widened the Library's two card columns past the screen; they're `minmax(0, 1fr)` now.
+
+**Tests:** 501 (was 461): every POST route refused in demo mode (enumerated from the app, with a valid CSRF token), other methods, the own feed's audio, pages rendering with every outbound request patched to fail, banner and header, nothing different without demo mode, the scheduler not started; episodes of a GUID-less feed downloaded one by one, and a 1.7.0-style table repaired on sync. Each was shown to fail with the code it covers removed.
+
+**Risk:** low. Demo mode is off unless set. Users with GUID-less podcasts see those episodes go back to "not downloaded" after updating (release notes say so); the audio they already had stays on disk.
+
+---
+
 ## Current status
 
-**Phases 0-30 complete** (latest release 1.7.0). Everything planned is implemented: the original web interface + Docker (0-6), configurable naming/scheduling/playback (7-9), the full visual redesign (10-18), the vault-specific features (19-21), job control + true single-episode download + archive-health surfacing (22), hardening (23), OPML + PodVault's own podcast feeds (24), a login page with sign-out (25), date-ordering/display fixes plus the MIT license (26), review fixes and browser hardening (27), a self-maintaining archive with the definitive CSRF fix (28), the UI repair and archive protection from the Impeccable critique (29), and URL GUIDs, new-only auto-download, audio SSRF and the Library health line (30). Tests: 461. Any new work needs a new phase.
+**Phases 0-31 complete** (latest release 1.8.0). Everything planned is implemented: the original web interface + Docker (0-6), configurable naming/scheduling/playback (7-9), the full visual redesign (10-18), the vault-specific features (19-21), job control + true single-episode download + archive-health surfacing (22), hardening (23), OPML + PodVault's own podcast feeds (24), a login page with sign-out (25), date-ordering/display fixes plus the MIT license (26), review fixes and browser hardening (27), a self-maintaining archive with the definitive CSRF fix (28), the UI repair and archive protection from the Impeccable critique (29), URL GUIDs, new-only auto-download, audio SSRF and the Library health line (30), and the read-only demo mode plus the GUID-less feed fix (31). Tests: 501. Any new work needs a new phase.
