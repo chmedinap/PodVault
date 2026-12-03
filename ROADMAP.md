@@ -631,6 +631,23 @@ Version 1.8.0. PodVault gets a public live demo at demo.podvault.dev. The app is
 
 ---
 
+## Phase 32 — A Content-Security-Policy ✅ IMPLEMENTED
+
+Version 1.8.1. On the public demo, Cloudflare injects its bot-detection script into every page, and PodVault had no CSP, so the script ran. More generally, without a CSP any script that reaches a page (an XSS, or a proxy that adds its own) runs with PodVault's origin.
+
+**Decision (user, 2026-12-03):** add a CSP to the app rather than turn off Bot Fight Mode for the zone, so the protection travels with PodVault to every install.
+
+**Policy.** `script-src` allows only the response's nonce (no `'self'`: PodVault serves no script files, so even a same-origin script path, like Cloudflare's `/cdn-cgi/...`, is refused). `style-src 'self' 'unsafe-inline'`: `style=""` attributes are everywhere, and inline styles can't run code. `img-src 'self' https: http: data:`: covers come from each publisher's server, sometimes over plain HTTP. Everything else is `'self'`, plus `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'none'`.
+- *Inline event handlers* (seven `onerror` that hid broken covers, two `onclick` on the feed URL) became listeners: `img[data-hide-broken]` is handled by one capturing `error` listener registered in `<head>`, before any image loads.
+- *Exceptions:* responses that set their own CSP keep it (archived HTML transcripts: `sandbox`). FastAPI's `/docs` and `/redoc` get none: they load Swagger/ReDoc from a CDN and hold no data. Alternative considered: turning them off; not done because nobody asked and it changes behaviour.
+- *Alternative considered:* `'strict-dynamic'` or hashes. Not needed: every script is in a template, so a nonce is enough.
+
+**Tests:** 516 (was 501): every script on every page carries the response's nonce, a new nonce per response, the directives, `/docs` exempt, and a static check that no template has an inline handler or a script without the nonce. Checked in Chrome: no violations, and the player, Copy, the Settings preview, Schedule's auto-submit, dialogs and the Add podcast panel work.
+
+**Risk:** low. A custom template or browser extension that injects inline scripts into PodVault pages stops working; that's the point.
+
+---
+
 ## Current status
 
-**Phases 0-31 complete** (latest release 1.8.0). Everything planned is implemented: the original web interface + Docker (0-6), configurable naming/scheduling/playback (7-9), the full visual redesign (10-18), the vault-specific features (19-21), job control + true single-episode download + archive-health surfacing (22), hardening (23), OPML + PodVault's own podcast feeds (24), a login page with sign-out (25), date-ordering/display fixes plus the MIT license (26), review fixes and browser hardening (27), a self-maintaining archive with the definitive CSRF fix (28), the UI repair and archive protection from the Impeccable critique (29), URL GUIDs, new-only auto-download, audio SSRF and the Library health line (30), and the read-only demo mode plus the GUID-less feed fix (31). Tests: 501. Any new work needs a new phase.
+**Phases 0-32 complete** (latest release 1.8.1). Everything planned is implemented: the original web interface + Docker (0-6), configurable naming/scheduling/playback (7-9), the full visual redesign (10-18), the vault-specific features (19-21), job control + true single-episode download + archive-health surfacing (22), hardening (23), OPML + PodVault's own podcast feeds (24), a login page with sign-out (25), date-ordering/display fixes plus the MIT license (26), review fixes and browser hardening (27), a self-maintaining archive with the definitive CSRF fix (28), the UI repair and archive protection from the Impeccable critique (29), URL GUIDs, new-only auto-download, audio SSRF and the Library health line (30), the read-only demo mode plus the GUID-less feed fix (31), and a Content-Security-Policy (32). Tests: 516. Any new work needs a new phase.

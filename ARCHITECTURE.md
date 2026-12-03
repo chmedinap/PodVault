@@ -916,6 +916,12 @@ Version 1.8.0; the decisions are in ROADMAP.md, Phase 31.
 
 **Episode ids for items without `<guid>`.** `collect_data` sets `id` to `link_direct`, else `link`, else `title` when feedparser gives none. `_repair_blank_ids(conn, table)` (`services/feeds.py`) runs in `process_single_feed` before `_known_episode_ids`, so repaired rows aren't new. It sets `id = COALESCE(NULLIF(link_direct,''), NULLIF(link,''), title)` on rows whose id is `''` or NULL. When more than one row had a blank id, it also resets `status` and the tracking columns (except `custom_title`).
 
+## Content-Security-Policy (Fase 32)
+
+Version 1.8.1; the decisions are in ROADMAP.md, Phase 32.
+
+`SecurityMiddleware` makes a nonce per request (`secrets.token_urlsafe(16)`), stores it in `scope['state']['csp_nonce']` and adds `content_security_policy(nonce)` to every response that doesn't already carry a CSP, except the paths in `_CSP_EXEMPT_PATHS` (`/docs`, `/docs/oauth2-redirect`, `/redoc`). The template global `csp_nonce()` reads it, and every `<script>` is `<script nonce="{{ csp_nonce() }}">`. No inline event handlers: broken covers use `data-hide-broken` (capturing `error` listener in `base.html`'s `<head>`), the feed URL's select/copy are listeners in `podcast_detail.html`. `tests/test_csp.py` fails on a template with an `on…=` attribute or a script without the nonce.
+
 ## Deployment (Docker)
 
 `Dockerfile` builds a single `python:3.11-slim` image running `podvault serve --host 0.0.0.0`; `docker-compose.yml` maps one host directory (`./data`) onto `/app/data` in the container. Dependencies come from `requirements.txt` (exact versions, audited with `pip-audit`; regenerate it before a release), installed in their own cached layer, then the app with `--no-deps` and a `pip check`. There's no separate worker container — the same in-process `JobRunner` (Fase 0) that backs local usage runs inside the single container, which is enough for a single-user app with at most a couple of concurrent downloads.
@@ -964,7 +970,8 @@ Unset, every one of these matches the original hardcoded default exactly — run
 9. **Feed content served back**: feed HTML is never rendered as HTML; archived HTML transcripts are served with `Content-Security-Policy: sandbox`
 10. **Secrets**: The password is never logged or rendered (the Settings page shows only whether it's set); notification URLs are shown only as "set", and URLs inside notifications are cut to their host
 11. **File Permissions**: Appropriate file system permissions
-12. **Public demo** (Fase 31): `PODVAULT_DEMO=true` refuses every request but GET/HEAD before routing, starts no background work and makes no outbound requests. It's the only supported way to expose PodVault to strangers
+12. **Content-Security-Policy** (Fase 32): only scripts with the response's nonce run; no inline handlers; no framing. See [Fase 32](#content-security-policy-fase-32)
+13. **Public demo** (Fase 31): `PODVAULT_DEMO=true` refuses every request but GET/HEAD before routing, starts no background work and makes no outbound requests. It's the only supported way to expose PodVault to strangers
 
 ## User Interfaces
 
