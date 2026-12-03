@@ -68,6 +68,7 @@ Your data in `/app/data` is untouched, and the database is backed up automatical
 ## Tags
 
 - `latest`: the most recent release
+- `1.8.0`: podcasts whose feed has no episode IDs (LibriVox and others) archive each episode on its own; such episodes downloaded before go back to *not downloaded* after updating (the files stay)
 - `1.7.0`: episodes whose feed GUID is a URL work again; auto-download fetches only new episodes (use *Download all pending* for a back catalog); audio, covers and transcripts on your own network need `PODVAULT_ALLOW_PRIVATE_FEEDS=true`; a Library that opens with your archive's health
 - `1.6.0`: re-download asks before replacing a copy; no accidental duplicate podcasts; remove a podcast; works on phones and with the keyboard
 - `1.5.0`: notifications (ntfy/webhook), archived transcripts and chapters, search every episode, add podcasts by name, moved feeds followed automatically, low-disk guard; CSRF tokens and allowed hosts (**if you use a domain name, set `PODVAULT_ALLOWED_HOSTS`**)
