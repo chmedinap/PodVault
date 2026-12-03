@@ -188,7 +188,8 @@ def dashboard(
     filter: str = 'All', q: Optional[str] = None, find: Optional[str] = None,
 ):
     result = services.list_podcasts()
-    found = services.find_podcasts(find) if find and find.strip() else None  # "Add podcast" › search by name
+    # Demo: Apple's directory search is the one GET that contacts another server
+    found = services.find_podcasts(find) if find and find.strip() and not config.DEMO else None  # "Add podcast" › search by name
     visible_podcasts = _filter_podcasts(result.podcasts, filter, q) if result.success else []
     scheduled_count = sum(1 for p in result.podcasts if p.scheduled)
 

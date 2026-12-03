@@ -27,6 +27,7 @@ Browser-facing hardening that applies with or without the login:
 import hashlib
 import hmac
 import ipaddress
+import re
 import secrets
 from urllib.parse import urlsplit
 
@@ -40,6 +41,10 @@ _LOCAL_SUFFIXES = ('.local', '.lan', '.home.arpa', '.internal', '.localhost')
 
 _SAFE_METHODS = ('GET', 'HEAD', 'OPTIONS')
 _SECURITY_HEADERS = [(b'x-frame-options', b'DENY'), (b'x-content-type-options', b'nosniff')]
+# Demo: audio plays in the web player only; the own feeds' audio would make the demo a podcast host
+_DEMO_REFUSED_PATH = re.compile(r'^/podcasts/[^/]+/feed/audio/?$')
+_DEMO_REFUSAL = (b'This is a read-only demo of PodVault: nothing can be changed here.\n'
+                 b'Install your own to try it for real: https://podvault.dev\n')
 
 
 def is_cross_site(scope) -> bool:
@@ -159,6 +164,8 @@ class SecurityMiddleware:
                 message['headers'] = list(message.get('headers', [])) + [
                     header for header in _SECURITY_HEADERS if header[0] not in present
                 ]
+                if config.DEMO:
+                    message['headers'].append((b'x-robots-tag', b'noindex, nofollow'))
                 if issue_cookie:
                     cookie = f"{CSRF_COOKIE}={csrf_token}; Path=/; HttpOnly; SameSite=Lax"
                     message['headers'].append((b'set-cookie', (cookie + ('; Secure' if scope_is_https(scope) else '')).encode()))
@@ -172,6 +179,12 @@ class SecurityMiddleware:
                 "PODVAULT_ALLOWED_HOSTS (comma-separated) and restart. Addresses like 192.168.1.10, "
                 "localhost, nas or nas.local always work.\n"
             ).encode('utf-8'))
+            return
+
+        # Demo: an allowlist of methods, not a blocklist of routes, so a new POST route is covered too
+        if config.DEMO and (scope.get('method') not in ('GET', 'HEAD')
+                            or _DEMO_REFUSED_PATH.match(scope.get('path', ''))):
+            await _refuse(send_with_headers, 403, _DEMO_REFUSAL)
             return
 
         if scope.get('method') not in _SAFE_METHODS and is_cross_site(scope):

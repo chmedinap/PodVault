@@ -50,6 +50,10 @@ WEB_PASSWORD = os.environ.get('PODVAULT_PASSWORD')
 # form submit must not make PodVault probe your network). Turn on for a feed on your NAS.
 ALLOW_PRIVATE_FEEDS = _env_bool('PODVAULT_ALLOW_PRIVATE_FEEDS', False)
 
+# Public read-only demo (demo.podvault.dev): refuses every change, never starts the scheduler,
+# never contacts another server. Not for a real install, so it's not in the public docs.
+DEMO = _env_bool('PODVAULT_DEMO', False)
+
 # Notifications (see services/notify.py): a ntfy topic URL and/or a JSON webhook. Both optional.
 NTFY_URL = os.environ.get('PODVAULT_NTFY_URL')
 # Below this much free space on the downloads disk, PodVault warns and doesn't start new downloads (0 = off)

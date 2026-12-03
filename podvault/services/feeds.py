@@ -101,6 +101,34 @@ def _preserve_download_state(conn, table_name: str, df: pd.DataFrame) -> pd.Data
     return merged
 
 
+def _repair_blank_ids(conn, table_name: str) -> None:
+    """
+    Before 1.8.0 every episode of a feed without <guid> was stored with id ''
+    (see collect_data), so downloading one marked all of them downloaded,
+    pointing at that one file. Give those rows the id collect_data uses now
+    (the audio URL), so the sync matches them episode by episode. When
+    several shared the blank id, their download state is unreliable and is
+    reset to not downloaded; the file stays on disk.
+    """
+    if not table_exists(conn, table_name):
+        return
+    safe_table_name = validate_and_quote_table_name(table_name)
+    blank = "(id IS NULL OR id = '')"
+    count = conn.execute(f"SELECT COUNT(*) FROM {safe_table_name} WHERE {blank}").fetchone()[0]
+    if not count:
+        return
+    columns = {row[1] for row in conn.execute(f"PRAGMA table_info({safe_table_name})")}
+    new_id = "COALESCE(NULLIF(link_direct, ''), NULLIF(link, ''), title)"
+    assignments = [f"id = {new_id}"]
+    if count > 1:
+        assignments.append(f"status = '{config.EPISODE_STATUS_NOT_DOWNLOADED}'")
+        assignments += [f'"{col}" = NULL' for col in _TRACKING_COLUMNS
+                        if col in columns and col not in ('status', 'custom_title')]
+    conn.execute(f"UPDATE {safe_table_name} SET {', '.join(assignments)} WHERE {blank}")
+    logger.warning(f"'{table_name}': gave {count} episode(s) without a feed id their audio URL as id"
+                   + (" and reset their download state (they all pointed at one file)" if count > 1 else ""))
+
+
 def _combine_with_removed_episodes(conn, table_name: str, df: pd.DataFrame) -> pd.DataFrame:
     """
     Mark every episode in `df` as `in_feed=1` (it's in this fetch), and union
@@ -271,6 +299,7 @@ def process_single_feed(conn, feed_url: str, follow_moves: bool = True) -> FeedR
         title = _table_name_for_feed(conn, title, rss_feed_url)
 
         episodes_found = len(df)
+        _repair_blank_ids(conn, title)  # before `known`: repaired episodes aren't new
         known = _known_episode_ids(conn, title)
         new_episode_ids = [i for i in dict.fromkeys(df['id']) if i not in known]  # feed order: newest first
         df = _preserve_download_state(conn, title, df)

@@ -374,7 +374,7 @@ def serve(host='127.0.0.1', port=8000, reload=False):
                             else ('PODVAULT_PASSWORD', 'PODVAULT_USERNAME'))
         print(f"⚠️  Login is misconfigured: {present} is set but {missing} isn't.")
         print("   Every web request will be refused until you set both, or neither, and restart.")
-    elif not config.WEB_USERNAME and host not in ('127.0.0.1', 'localhost', '::1'):
+    elif not config.WEB_USERNAME and not config.DEMO and host not in ('127.0.0.1', 'localhost', '::1'):
         print(f"⚠️  The web interface is reachable from other machines on {host} and has no login.")
         print("   Set PODVAULT_USERNAME and PODVAULT_PASSWORD to require one.")
 
@@ -387,7 +387,9 @@ def serve(host='127.0.0.1', port=8000, reload=False):
         if interrupted:
             print(f"ℹ️  Marked {interrupted} job(s) interrupted by the last shutdown as failed.")
 
-    if reload:
+    if config.DEMO:
+        print("ℹ️  Demo mode (PODVAULT_DEMO): read-only, no scheduled checks or downloads.")
+    elif reload:
         print("⚠️  --reload starts uvicorn's reloader in a subprocess; the auto-refresh scheduler won't run there, skipping it.")
     else:
         from podvault.scheduler import start_scheduler

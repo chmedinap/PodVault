@@ -785,6 +785,11 @@ def collect_data(feed):
             entry_dict['link_direct'] = audio_link if audio_link else (entry['links'][0].get('href', '') if entry['links'] else None)
         else:
             entry_dict['link_direct'] = None
+
+        # A feed without <guid> (LibriVox, ...) gives no id: every episode would share '' and
+        # one download would mark them all. Podcast apps fall back to the audio URL too.
+        if not entry_dict['id']:
+            entry_dict['id'] = entry_dict['link_direct'] or entry_dict['link'] or entry_dict['title']
         
         # Handle published_parsed if available (convert to string)
         if 'published_parsed' in entry and entry['published_parsed']:

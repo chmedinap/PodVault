@@ -353,9 +353,15 @@
     .sidebar-toggle { display:inline-flex; align-items:center; justify-content:center; }
     .topbar-search { display:none; }
     .player-bar { left:0; }
-    .grid-cards { grid-template-columns:repeat(2, 1fr); gap:12px; }
+    .grid-cards { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; }  /* minmax: long podcast names must not widen a column */
     .main-content { padding:16px 16px 132px 16px; }
   }
+
+  /* ---------- read-only demo (PODVAULT_DEMO): every control that would change something is gone ---------- */
+  .demo-banner { border-color:var(--accent-border); background:var(--accent-bg); color:var(--text); }
+  body.demo form[method="post"] button, body.demo form[method="post"] [type="submit"],
+  body.demo [data-open-dialog], body.demo .ep-row-rename-toggle, body.demo .demo-hide,
+  body.demo #add-podcast, body.demo a[href="/#add-podcast"] { display:none !important; }
 </style>
 <script>
   // Fase 25: a background request answered 401 means the session ended (or was signed out in
@@ -374,7 +380,7 @@
 </script>
 {% block extra_head %}{% endblock %}
 </head>
-<body>
+<body{% if demo() %} class="demo"{% endif %}>
 {% set current_nav = active_nav|default('') %}
 <div class="app-shell">
   <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
@@ -436,6 +442,13 @@
     </div>
 
     <div class="main-content">
+      {% if demo() %}
+      <div class="card demo-banner" role="note">
+        <strong>Read-only demo.</strong> Browse the library, search and play episodes. Adding podcasts,
+        downloading and settings are turned off. The podcasts here are Creative Commons or public domain.
+        <a href="https://podvault.dev">Get PodVault →</a>
+      </div>
+      {% endif %}
       {% block content %}{% endblock %}
     </div>
   </div>
@@ -509,6 +522,12 @@
   document.addEventListener('keydown', function (event) {
     if (event.key === 'Escape' && sidebar.classList.contains('sidebar-open')) { closeSidebar(); toggle.focus(); }
   });
+
+  // Demo: forms stay visible (they show the settings) but can't be edited; their buttons are hidden by CSS
+  if (document.body.classList.contains('demo')) {
+    document.querySelectorAll('form[method="post"] input, form[method="post"] select, form[method="post"] textarea')
+      .forEach(function (field) { field.disabled = true; });
+  }
 
   // Confirm dialogs: <button data-open-dialog="id"> opens <dialog id="id">, [data-close-dialog] closes it
   document.addEventListener('click', function (event) {

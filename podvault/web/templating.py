@@ -87,6 +87,7 @@ templates.env.globals['app_version'] = __version__
 templates.env.globals['cover_gradient'] = cover_gradient
 # Callables, not values: config is read per render so tests can monkeypatch it
 templates.env.globals['login_enabled'] = login_enabled
+templates.env.globals['demo'] = lambda: config.DEMO
 templates.env.globals['login_username'] = lambda: config.WEB_USERNAME or ''
 
 
