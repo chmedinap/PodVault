@@ -4,7 +4,9 @@
 
 Images for `linux/amd64` and `linux/arm64` (Intel/AMD servers, Raspberry Pi, Apple Silicon, most NAS devices).
 
-📖 **Documentation: https://podvault.dev/** · ▶️ **Demo: https://demo.podvault.dev/** · Source: https://github.com/chmedinap/PodVault (MIT)
+- 📖 **Documentation:** https://podvault.dev/
+- ▶️ **Demo:** https://demo.podvault.dev/
+- **Source:** https://github.com/chmedinap/PodVault (MIT)
 
 > ⚠️ **PodVault is meant for your local or home network, not the public internet.** It hasn't been through a security audit, so don't expose it directly to the internet; to reach it from outside, use a VPN such as WireGuard or Tailscale. If port 8000 is reachable from other machines, turn on the login. More: https://podvault.dev/docs/security/
 
