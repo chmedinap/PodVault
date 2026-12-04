@@ -2,7 +2,7 @@
 
 **Self-hosted podcast archiver.** PodVault downloads podcast episodes from RSS feeds or Apple Podcasts links, organizes them into a clean folder tree, writes complete tags and cover art, and keeps them safe for the long run. You manage everything from a web dashboard, and every archived podcast gets its own RSS feed you can listen to from any podcast app, including episodes the publisher has deleted.
 
-📖 **Documentation: [podvault.dev](https://podvault.dev)** · 🐳 Docker image: [`martitoci/podvault`](https://hub.docker.com/r/martitoci/podvault) · 📄 [MIT License](LICENSE)
+📖 **Documentation: [podvault.dev](https://podvault.dev/)** · ▶️ **Demo: [demo.podvault.dev](https://demo.podvault.dev/)** · 🐳 Docker image: [`martitoci/podvault`](https://hub.docker.com/r/martitoci/podvault) · 📄 [MIT License](LICENSE)
 
 > [!WARNING]
 > **PodVault is meant for your local or home network, not the public internet.** It hasn't been through a security audit, so don't expose it directly to the internet. To reach it from outside, use a VPN such as WireGuard or Tailscale. If port 8000 is reachable from other machines, turn on the login. See [Security](https://podvault.dev/docs/security/).
