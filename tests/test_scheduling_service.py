@@ -1,5 +1,5 @@
 """
-Tests for `services.scheduling` (per-podcast auto-refresh, ROADMAP.md Fase 8).
+Tests for `services.scheduling` (per-podcast auto-refresh).
 """
 
 import time

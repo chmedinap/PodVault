@@ -1,5 +1,5 @@
 """
-Background scheduler thread for per-podcast auto-refresh (ROADMAP.md Fase 8).
+Background scheduler thread for per-podcast auto-refresh.
 
 Periodically calls `services.scheduling.run_due_checks()` so podcasts with a
 configured check interval get re-synced (and optionally auto-downloaded)

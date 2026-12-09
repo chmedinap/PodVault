@@ -1,6 +1,6 @@
 """
 Per-podcast auto-refresh: check a podcast's feed for new episodes on a
-schedule, optionally downloading them automatically (see ROADMAP.md Fase 8).
+schedule, optionally downloading them automatically.
 
 `run_due_checks()` is the entry point the background scheduler thread
 (`podvault.scheduler`) calls periodically — it re-syncs every podcast

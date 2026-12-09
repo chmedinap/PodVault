@@ -7,8 +7,8 @@ the fact from data every other page already reads: the `jobs` table's
 `created_at`/`progress`/`total` columns, and a podcast's average episode
 size (`total_size_bytes / downloaded_episodes`, from `services.podcasts`).
 Real byte-level speed/ETA would need a progress callback threaded through
-the download loop itself; that's explicitly out of scope for v1 (see
-ROADMAP.md Fase 16). Anywhere this shows up in the UI, label it "~estimated".
+the download loop itself; that's explicitly out of scope for v1.
+Anywhere this shows up in the UI, label it "~estimated".
 """
 
 from dataclasses import dataclass

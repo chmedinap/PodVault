@@ -7,7 +7,7 @@ records progress/status in the `jobs` table so it can be polled afterwards.
 
 Not a distributed task queue: jobs run in this same process and are lost if
 the process restarts mid-job. That's an intentional trade-off for a
-single-user, single-process app — see ROADMAP.md Fase 0.
+single-user, single-process app.
 """
 
 import threading
