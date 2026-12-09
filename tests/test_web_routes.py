@@ -1,6 +1,6 @@
 """
 Smoke tests for the web interface via FastAPI's TestClient. These cover
-the routes ROADMAP.md Fase 5 calls out as highest-value: adding a feed
+the highest-value routes: adding a feed
 and downloading go through the JobRunner (background thread), so a
 regression that makes them block would hang these tests instead of the
 whole app in production.

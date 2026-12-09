@@ -1,6 +1,5 @@
 """
-Service for the naming templates configurable from the Settings screen
-(see ROADMAP.md Fase 7).
+Service for the naming templates configurable from the Settings screen.
 
 A candidate template is rendered against two sample episodes before being
 saved — one with an episode/season number, one without — so a template

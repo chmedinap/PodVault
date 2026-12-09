@@ -1,6 +1,6 @@
 """
 Migrate already-downloaded episodes to the per-episode folder layout
-(downloads/podcast/year/month/label/) introduced for Fase 1 of ROADMAP.md.
+(downloads/podcast/year/month/label/).
 
 This moves real files on disk, so `migrate_layout()` defaults to a dry run
 (`apply=False`) that only reports what it *would* do. Pass `apply=True`

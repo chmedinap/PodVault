@@ -1,4 +1,4 @@
-"""Tests for `services.playback` (the web player's backend, ROADMAP.md Fase 9)."""
+"""Tests for `services.playback` (the web player's backend)."""
 
 from pathlib import Path
 from unittest.mock import patch

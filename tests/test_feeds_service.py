@@ -1,6 +1,6 @@
 """
 Tests for `services.feeds` — in particular a regression test for the
-data-loss bug fixed in ROADMAP.md Fase 4: re-processing a feed used to
+data-loss bug fixed early on: re-processing a feed used to
 `to_sql(if_exists='replace')` the whole table, silently wiping every
 episode's download status, saved path, and custom title.
 """
@@ -109,7 +109,7 @@ def test_resyncing_feed_adds_new_episodes_without_disturbing_existing(isolated_e
 
 def test_episode_removed_from_feed_is_kept_and_flagged(isolated_env, feed_df_factory):
     """A podcast delisting an old episode (or a feed shrinking to its last N items)
-    must not delete PodVault's record of it — see the 'vault' framing in ROADMAP.md."""
+    must not delete PodVault's record of it (PodVault is a vault: it keeps what the feed drops)."""
     df = feed_df_factory(episodes=[
         {'id': 'ep-1', 'title': 'Episode One', 'published': '2024-01-01'},
         {'id': 'ep-2', 'title': 'Episode Two', 'published': '2024-01-08'},
