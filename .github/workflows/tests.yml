@@ -1,5 +1,5 @@
 # Runs the test suite and smoke-tests the Docker image on every push and pull request.
-# A release is only built and pushed to Docker Hub from a commit where this is green (see RELEASING.md).
+# A release is only built and pushed to Docker Hub from a commit where this is green.
 name: Tests
 
 on:

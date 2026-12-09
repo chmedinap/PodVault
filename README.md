@@ -72,9 +72,7 @@ Tests use a throwaway database and downloads folder and mock every network call,
 The CLI (`podvault/cli.py`) and the web interface (`podvault/web/`, FastAPI + Jinja) are thin layers over `podvault/services/`, which holds the business logic. Below it, `data/` parses feeds, `download/` fetches and tags files, and `database/` wraps SQLite.
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): how it's built, module by module
-- [ROADMAP.md](ROADMAP.md): every phase and design decision, plus open items
 - [Development guide](https://podvault.dev/docs/development/) on the website
-- [RELEASING.md](RELEASING.md): the release checklist, from tests to Docker Hub and the website
 - `requirements.txt` pins the Docker image's dependencies; regenerate and audit it before a release (command at the top of the file)
 
 ## License

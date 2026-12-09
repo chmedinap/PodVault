@@ -29,3 +29,7 @@ tasks/
 PRODUCT.md
 DESIGN.md
 .impeccable/
+
+# Maintainer notes, local only (also excluded from git)
+ROADMAP.md
+RELEASING.md
