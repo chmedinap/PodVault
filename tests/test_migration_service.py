@@ -90,3 +90,23 @@ def test_migrate_layout_moves_episodes_out_of_a_shared_folder(isolated_env, feed
     assert [m.status for m in result.moves] == ['moved', 'moved']
     for episode in services.list_episodes('test_podcast').episodes:
         assert Path(episode.saved_path).exists(), f"{episode.episode_id} lost track of its file"
+
+
+def test_migrate_layout_renames_files_when_only_the_filename_template_changed(isolated_env, feed_df_factory, mock_download):
+    # Issue #10: the folder template was applied, a new filename template wasn't
+    episode = _download_one(feed_df_factory, mock_download)
+    audio = Path(episode.saved_path)
+    sidecar = audio.with_suffix('.xml')
+    sidecar.write_text('<rss/>')
+    assert services.update_settings(config.DEFAULT_FOLDER_TEMPLATE, '{date} - {episode_title}').success  # the reporter's
+
+    dry = services.migrate_layout(apply=False)
+    assert [m.status for m in dry.moves] == ['planned'] and '→ 2024-03-07 - Episode One' in dry.moves[0].detail
+    assert audio.exists(), "dry run must not rename anything"
+
+    assert [m.status for m in services.migrate_layout(apply=True).moves] == ['moved']
+    new_audio = Path(services.list_episodes('test_podcast').episodes[0].saved_path)
+    assert new_audio.parent == audio.parent and new_audio.name == '2024-03-07 - Episode One' + audio.suffix
+    assert new_audio.exists() and not audio.exists()
+    assert new_audio.with_suffix('.xml').read_text() == '<rss/>' and not sidecar.exists()  # files sharing the base follow
+    assert [m.status for m in services.migrate_layout(apply=False).moves] == ['skipped']

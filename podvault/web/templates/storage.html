@@ -87,7 +87,7 @@
           <summary style="font-size:12px; color:var(--purple); cursor:pointer; font-weight:600;">Show plan</summary>
           <div class="mono" style="margin-top:8px; display:flex; flex-direction:column; gap:6px; font-size:12px; max-height:220px; overflow-y:auto;">
             {% for m in planned_moves %}
-            <div class="muted">{{ m.old_folder }} &rarr; {{ m.new_folder }}</div>
+            <div class="muted">{{ m.old_folder }} &rarr; {{ m.new_folder }}{% if m.detail %} ({{ m.detail }}){% endif %}</div>
             {% endfor %}
           </div>
         </details>

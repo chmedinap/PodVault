@@ -19,7 +19,9 @@ from podvault import config
 from podvault.database.connection import get_db_connection
 from podvault.database.queries import validate_and_quote_table_name
 from podvault.database.settings import get_app_settings
-from podvault.download.utils import build_episode_folder_path, get_effective_title, parse_episode_date, sanitize_filename
+from podvault.download.utils import (
+    build_episode_base_filename, build_episode_folder_path, get_effective_title, parse_episode_date, sanitize_filename,
+)
 from podvault.logging_config import setup_logging
 from podvault.services.podcasts import list_podcast_table_names
 from podvault.services.results import MigrationMove, MigrationResult
@@ -32,6 +34,7 @@ def _migrate_podcast(
     podcast_name: str,
     downloads_folder: str,
     folder_template: str,
+    filename_template: str,
     apply: bool,
 ) -> List[MigrationMove]:
     safe_table_name = validate_and_quote_table_name(podcast_name)
@@ -55,14 +58,23 @@ def _migrate_podcast(
                 downloads_folder, podcast_name, episode_date, episode_number, season_number,
                 safe_title, folder_template=folder_template,
             )
+            new_base = build_episode_base_filename(
+                podcast_name, episode_date, episode_number, season_number,
+                safe_title, filename_template=filename_template,
+            )
         except ValueError as e:
             moves.append(MigrationMove(
                 podcast_name, episode_id, title, str(old_folder), '',
-                status='error', detail=f"invalid folder template: {e}",
+                status='error', detail=f"invalid naming template: {e}",
             ))
             continue
 
-        if old_folder.resolve() == new_folder.resolve():
+        old_base = old_file.stem
+        # Files keep their part after the base name: ".mp3", ".jpg", ".xml", ".transcript.es.vtt"
+        renamed = (lambda f: new_base + f.name[len(old_base):]) if new_base != old_base else (lambda f: f.name)
+        rename_note = f"{old_file.name} → {renamed(old_file)}" if new_base != old_base else None
+
+        if old_folder.resolve() == new_folder.resolve() and not rename_note:
             moves.append(MigrationMove(
                 podcast_name, episode_id, title, str(old_folder), str(new_folder),
                 status='skipped', detail='already in the new layout',
@@ -79,8 +91,9 @@ def _migrate_podcast(
         # Only this episode's files (audio, cover, metadata xml, transcripts, chapters share its base name):
         # a folder can be shared by many episodes, e.g. with a "{podcast_name}/{year}" template.
         episode_files = [f for f in old_folder.iterdir()
-                         if f.is_file() and (f.stem == old_file.stem or f.name.startswith(old_file.stem + '.'))]
-        clashes = [f.name for f in episode_files if (new_folder / f.name).exists()]
+                         if f.is_file() and (f.stem == old_base or f.name.startswith(old_base + '.'))]
+        clashes = [renamed(f) for f in episode_files
+                   if (new_folder / renamed(f)).exists() and (new_folder / renamed(f)).resolve() != f.resolve()]
         if clashes:
             moves.append(MigrationMove(
                 podcast_name, episode_id, title, str(old_folder), str(new_folder),
@@ -91,19 +104,19 @@ def _migrate_podcast(
         if not apply:
             moves.append(MigrationMove(
                 podcast_name, episode_id, title, str(old_folder), str(new_folder),
-                status='planned',
+                status='planned', detail=rename_note,
             ))
             continue
 
         try:
             new_folder.mkdir(parents=True, exist_ok=True)
             for f in episode_files:
-                shutil.move(str(f), str(new_folder / f.name))
+                shutil.move(str(f), str(new_folder / renamed(f)))
             try:
                 old_folder.rmdir()  # only succeeds once the folder is empty
             except OSError:
                 pass
-            new_saved_path = new_folder / old_file.name
+            new_saved_path = new_folder / renamed(old_file)
             cursor.execute(
                 f"UPDATE {safe_table_name} SET Saved_Path = ? WHERE id = ?",
                 (str(new_saved_path), episode_id),
@@ -111,7 +124,7 @@ def _migrate_podcast(
             conn.commit()
             moves.append(MigrationMove(
                 podcast_name, episode_id, title, str(old_folder), str(new_folder),
-                status='moved',
+                status='moved', detail=rename_note,
             ))
         except (OSError, sqlite3.Error) as e:
             logger.error(f"Failed to migrate '{old_folder}' -> '{new_folder}': {e}")
@@ -125,7 +138,7 @@ def _migrate_podcast(
 
 def migrate_layout(downloads_folder: Optional[str] = None, apply: bool = False) -> MigrationResult:
     """
-    Migrate every downloaded episode to the year/month/label folder layout.
+    Migrate every downloaded episode to the current folder and filename templates.
 
     With `apply=False` (default) nothing on disk or in the database changes;
     the returned `MigrationResult.moves` describes what each episode's move
@@ -144,10 +157,11 @@ def migrate_layout(downloads_folder: Optional[str] = None, apply: bool = False) 
         except sqlite3.Error as e:
             return MigrationResult(apply=apply, error=f"Database error: {e}")
 
-        folder_template = get_app_settings(conn)['folder_template']
+        settings = get_app_settings(conn)
 
         moves = []
         for podcast_name in podcast_names:
-            moves.extend(_migrate_podcast(conn, podcast_name, downloads_folder, folder_template, apply))
+            moves.extend(_migrate_podcast(conn, podcast_name, downloads_folder, settings['folder_template'],
+                                          settings['filename_template'], apply))
 
     return MigrationResult(apply=apply, moves=moves)
