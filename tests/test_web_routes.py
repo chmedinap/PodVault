@@ -571,6 +571,25 @@ def test_queue_page_shows_running_download_job(isolated_env, feed_df_factory):
     assert 'job-1'[:8] in resp.text
 
 
+def test_queue_keeps_up_next_after_batches_of_episodes_are_marked_downloaded(isolated_env, feed_df_factory):
+    # Issue #3: 30 pending, the job is on its 22nd (newest first: Episode 9) and the first 20 are already
+    # committed as downloaded, so they're no longer pending. Indexing pending by progress ran past the end.
+    episodes = [{'id': f'ep-{i}', 'title': f'Episode {i}', 'published': f'2024-01-{i:02d}'} for i in range(1, 31)]
+    with patch('podvault.services.feeds.collect_data', return_value=feed_df_factory(episodes=episodes)):
+        services.add_feed('https://example.com/test_podcast.xml')
+    with get_db_connection() as conn:
+        conn.execute("UPDATE test_podcast SET status = 'downloaded' WHERE CAST(substr(id, 4) AS INTEGER) > 10")
+        conn.commit()
+        jobs_db.create_job(conn, 'job-1', 'download_all', podcast_name='test_podcast')
+        jobs_db.mark_job_running(conn, 'job-1')
+        jobs_db.update_job_progress(conn, 'job-1', 22, 30, 'Episode 9')
+
+    html = TestClient(app).get('/queue').text
+    assert '>Episode 9</div>' in html  # the episode it's on, not the last pending one
+    assert 'Up next' in html and '8 episode(s)' in html  # Episodes 8 to 1
+    assert 'Remove Episode 1 from the queue' in html and 'Remove Episode 9 from the queue' not in html
+
+
 def test_jobs_active_status_is_null_with_nothing_running(isolated_env):
     client = TestClient(app)
     resp = client.get('/jobs/active/status')
