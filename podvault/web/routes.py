@@ -443,15 +443,17 @@ def queue_page(request: Request):
         avg_size = _avg_episode_size(podcast_info)
         estimate = services.estimate_progress(job['created_at'], job['progress'], job['total'] or 0, avg_size)
 
-        # `preview_pending` reflects live DB state, but episode `status` is only
-        # flipped to 'downloaded' in batches (see BATCH_COMMIT_SIZE in
-        # downloader.py), not after each file — so for batches spanning more
-        # than one commit this list can run ahead of `job['progress']`. Index
-        # into it defensively rather than assuming the two stay in lockstep.
+        # `preview_pending` is live DB state: every BATCH_COMMIT_SIZE episodes the downloader marks a batch
+        # downloaded and it drops out, so `job['progress']` (counted from the job's start) is no index into it.
+        # Indexing by progress ran past the end halfway through a long backlog and emptied "Up next" (issue #3).
+        # The job's message is the title of the episode it's on: find that one instead.
+        # shortcut: two pending episodes with the same title pick the first; store the episode id on the job if it matters.
         # Only download_all works through the podcast's whole pending list; the others have no "up next" to preview
         pending_episodes = (services.preview_pending(job['podcast_name'])
                             if job['podcast_name'] and job['job_type'] == 'download_all' else [])
-        current_index = min(max(job['progress'] - 1, 0), max(len(pending_episodes) - 1, 0))
+        titles = [ep.title for ep in pending_episodes]
+        current_index = (titles.index(job['message']) if job['message'] in titles
+                         else min(max(job['progress'] - 1, 0), max(len(pending_episodes) - 1, 0)))
         current_episode = pending_episodes[current_index] if pending_episodes else None
         up_next = pending_episodes[current_index + 1:] if pending_episodes else []
 
