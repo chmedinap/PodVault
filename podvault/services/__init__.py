@@ -33,6 +33,8 @@ from podvault.services.results import (
     ScheduleInfo,
     ScheduleResult,
     SettingsResult,
+    SidecarCheckResult,
+    SidecarIssue,
     StatusResult,
     VerifyResult,
 )
@@ -41,6 +43,7 @@ from podvault.services.podcasts import get_podcast_info, get_status, list_podcas
 from podvault.services.downloads import download_all, download_episode, download_last, preview_pending, redownload_episodes
 from podvault.services.migration import migrate_layout
 from podvault.services.verification import verify_files
+from podvault.services.sidecars import check_sidecars, run_xml_check, run_xml_fix
 from podvault.services.episodes import get_episode, list_episodes, rename_episode, search_episodes
 from podvault.services.settings import get_settings, preview, update_settings
 from podvault.services.scheduling import get_podcast_schedule, list_schedules, run_due_checks, set_podcast_schedule
@@ -78,6 +81,8 @@ __all__ = [
     'ScheduleInfo',
     'ScheduleResult',
     'SettingsResult',
+    'SidecarCheckResult',
+    'SidecarIssue',
     'StatusResult',
     'VerifyResult',
     'add_feed',
@@ -96,6 +101,9 @@ __all__ = [
     'preview_pending',
     'migrate_layout',
     'verify_files',
+    'check_sidecars',
+    'run_xml_check',
+    'run_xml_fix',
     'get_episode',
     'list_episodes',
     'rename_episode',

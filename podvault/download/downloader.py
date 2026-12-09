@@ -319,6 +319,16 @@ def _download_to(episode_url: str, file_path: Path) -> None:
             raise
 
 
+def write_episode_xml(metadata_path: Path, episode_xml: str) -> None:
+    """Save one episode's <item> XML, wrapped in <rss><channel>, as its `<base>.xml` sidecar."""
+    with open(metadata_path, 'w', encoding='utf-8') as f:
+        f.write('<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0">\n  <channel>\n')
+        for line in episode_xml.split('\n'):
+            if line.strip():
+                f.write('    ' + line + '\n')
+        f.write('  </channel>\n</rss>\n')
+
+
 def _save_episode_extras(episode_xml: str, episode_folder: Path, base_filename: str) -> int:
     """
     Download the transcripts and chapters the episode offers (download/extras.py)
@@ -671,18 +681,7 @@ def download_all_episodes(
                     if episode_xml:
                         # XML file uses same base name as MP3
                         metadata_path = episode_folder / f"{base_filename}.xml"
-                        with open(metadata_path, 'w', encoding='utf-8') as f:
-                            # Write XML declaration and format the XML
-                            f.write('<?xml version="1.0" encoding="UTF-8"?>\n')
-                            f.write('<rss version="2.0">\n')
-                            f.write('  <channel>\n')
-                            # Indent the item XML properly
-                            lines = episode_xml.split('\n')
-                            for line in lines:
-                                if line.strip():
-                                    f.write('    ' + line + '\n')
-                            f.write('  </channel>\n')
-                            f.write('</rss>\n')
+                        write_episode_xml(metadata_path, episode_xml)
                         pbar.write(f"  📄 Episode metadata XML saved: {metadata_path}")
                         logger.info(f"Successfully saved episode metadata XML to {metadata_path}")
                         _save_episode_extras(episode_xml, episode_folder, base_filename)
@@ -1144,12 +1143,7 @@ def download_one_episode(
                 episode_xml = get_episode_xml_from_rss(rss_feed_url, episode_id, episode_title, episode_link)
                 if episode_xml:
                     metadata_path = episode_folder / f"{base_filename}.xml"
-                    with open(metadata_path, 'w', encoding='utf-8') as f:
-                        f.write('<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0">\n  <channel>\n')
-                        for line in episode_xml.split('\n'):
-                            if line.strip():
-                                f.write('    ' + line + '\n')
-                        f.write('  </channel>\n</rss>\n')
+                    write_episode_xml(metadata_path, episode_xml)
                     print(f"  📄 Episode metadata XML saved: {metadata_path}")
                     _save_episode_extras(episode_xml, episode_folder, base_filename)
                 else:

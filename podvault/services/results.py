@@ -192,6 +192,28 @@ class MigrationResult:
 
 
 @dataclass
+class SidecarIssue:
+    """An episode XML sidecar that describes another episode (services/sidecars.py)."""
+    podcast_name: str
+    episode_title: str
+    path: str
+    status: str  # 'wrong' (dry run), 'fixed', 'not_in_feed'
+    detail: Optional[str] = None
+
+
+@dataclass
+class SidecarCheckResult:
+    apply: bool
+    checked: int = 0
+    issues: List[SidecarIssue] = field(default_factory=list)
+    error: Optional[str] = None
+
+    @property
+    def success(self) -> bool:
+        return self.error is None
+
+
+@dataclass
 class MissingEpisode:
     episode_id: str
     title: str

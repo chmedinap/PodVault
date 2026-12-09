@@ -116,6 +116,36 @@ def test_xml_entity_declarations_are_not_parsed(isolated_env):
         assert get_episode_xml_from_rss(URL, 'e1') is None
 
 
+def test_episode_xml_matches_exactly_never_a_prefix(isolated_env):
+    # Issue #1: newest first, so a substring match gave episode 65 the XML of 659, and a blank id
+    # or a <link> every item shares (private feeds) gave every episode the first item's XML
+    feed = (f'<rss version="2.0"><channel>'
+            f'<item><title>659: Lose</title><guid>https://atp.fm/659</guid><link>https://p.com/</link></item>'
+            f'<item><title>65: Casey</title><guid>https://atp.fm/65</guid><link>https://p.com/</link></item>'
+            f'<item><title>No guid</title><link>https://p.com/</link><enclosure url="https://cdn.com/x.mp3"/></item>'
+            f'</channel></rss>').encode()
+    with patch('podvault.data.collection.requests.get', return_value=MagicMock(status_code=200, content=feed)):
+        assert '65: Casey' in get_episode_xml_from_rss(URL, 'https://atp.fm/65', '65: Casey', 'https://p.com/')
+        assert 'No guid' in get_episode_xml_from_rss(URL, 'https://cdn.com/x.mp3', None, 'https://p.com/')
+        assert get_episode_xml_from_rss(URL, '', None, 'https://p.com/') is None
+        assert get_episode_xml_from_rss(URL, 'https://atp.fm/6', '5: Other') is None
+
+
+def test_check_xml_finds_and_rewrites_a_sidecar_saved_for_another_episode(isolated_env):
+    saved, _, name = _add_and_download(rss())
+    sidecar = saved.with_suffix('.xml')
+    assert services.check_sidecars(name).issues == []  # the right one is left alone
+
+    sidecar.write_text('<rss><channel><item><title>Ep 100</title><guid>e100</guid></item></channel></rss>')
+    dry = services.check_sidecars(name)
+    assert [i.status for i in dry.issues] == ['wrong'] and 'e100' in sidecar.read_text()  # dry run writes nothing
+
+    with patch('podvault.data.collection.requests.get', return_value=MagicMock(status_code=200, content=rss())):
+        fixed = services.check_sidecars(name, apply=True)
+    assert [i.status for i in fixed.issues] == ['fixed']
+    assert '<guid>e1</guid>' in sidecar.read_text() and services.check_sidecars(name).issues == []
+
+
 # --- Migration ---
 
 def test_migrate_layout_moves_transcripts_and_chapters_too(isolated_env):

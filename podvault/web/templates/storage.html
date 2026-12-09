@@ -114,6 +114,27 @@
         </div>
       </div>
 
+      {% set xml_ok = xml_job and xml_job.status == 'success' and not xml_wrong %}
+      <div class="row between" style="padding:9px 11px; border-radius:9px; background:{{ 'rgba(224,82,74,0.09)' if xml_wrong else ('rgba(63,178,127,0.09)' if xml_ok else 'rgba(154,161,171,0.09)') }}; border:1px solid {{ 'rgba(224,82,74,0.28)' if xml_wrong else ('rgba(63,178,127,0.26)' if xml_ok else 'var(--border-strong)') }}; gap:10px;">
+        <span style="font-size:12.5px; color:{{ 'var(--err)' if xml_wrong else ('var(--ok)' if xml_ok else 'var(--muted)') }};">
+          Episode XML:
+          {% if not xml_job %}never checked
+          {% elif xml_job.status == 'running' %}{{ 'fixing' if xml_job.job_type == 'xml_fix' else 'checking' }}… ({{ xml_job.progress }}/{{ xml_job.total or '?' }})
+          {% elif xml_job.status == 'failed' %}error: {{ xml_job.error }}
+          {% else %}{{ xml_job.message }}{% endif %}
+        </span>
+        <div class="row" style="gap:10px; flex-shrink:0;">
+          <form method="post" action="/storage/xml-check" class="inline">{{ csrf_field() }}
+            <button type="submit" style="background:transparent; border:none; color:var(--muted); font-weight:600; font-size:12px; padding:0;">{{ 'Recheck' if xml_job else 'Check now' }}</button>
+          </form>
+          {% if xml_wrong %}
+          <form method="post" action="/storage/xml-fix" class="inline">{{ csrf_field() }}
+            <button type="submit" style="background:transparent; border:none; color:var(--err); font-weight:600; font-size:12px; padding:0;">Fix</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+
       <div style="padding:9px 11px; border-radius:9px; background:{{ 'rgba(224,82,74,0.09)' if corrupt_rows else ('rgba(63,178,127,0.09)' if integrity_job and integrity_job.status == 'success' else 'rgba(154,161,171,0.09)') }}; border:1px solid {{ 'rgba(224,82,74,0.28)' if corrupt_rows else ('rgba(63,178,127,0.26)' if integrity_job and integrity_job.status == 'success' else 'var(--border-strong)') }};">
         <div class="row between" style="gap:10px;">
           <span style="font-size:12.5px; color:{{ 'var(--err)' if corrupt_rows else ('var(--ok)' if integrity_job and integrity_job.status == 'success' else 'var(--muted)') }};">

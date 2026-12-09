@@ -528,6 +528,8 @@ def storage_page(request: Request, msg: Optional[str] = None, ok: Optional[str] 
     with get_db_connection() as conn:
         id3_job = jobs_db.get_latest_job_by_type(conn, 'id3_check')
         integrity_job = jobs_db.get_latest_job_by_type(conn, 'integrity_check')
+        xml_jobs = [j for j in (jobs_db.get_latest_job_by_type(conn, t) for t in ('xml_check', 'xml_fix')) if j]
+    xml_job = max(xml_jobs, key=lambda j: j['created_at'], default=None)  # the row shows whichever ran last
 
     return templates.TemplateResponse(request, "storage.html", {
         "downloads_folder": config.DOWNLOADS_FOLDER,
@@ -539,12 +541,28 @@ def storage_page(request: Request, msg: Optional[str] = None, ok: Optional[str] 
         "planned_moves": planned_moves,
         "id3_job": id3_job,
         "integrity_job": integrity_job,
+        "xml_job": xml_job,
+        # run_xml_check's message starts with the count of wrong sidecars
+        "xml_wrong": bool(xml_job and xml_job['job_type'] == 'xml_check' and xml_job['status'] == 'success'
+                          and not (xml_job['message'] or '').startswith('0 of')),
         "corrupt_rows": corrupt_rows,
         "local_only_episodes": local_only_episodes,
         "active_nav": "storage",
         "msg": msg,
         "ok": ok == '1',
     })
+
+
+@router.post("/storage/xml-check")
+def trigger_xml_check():
+    job_id = get_job_runner().submit("xml_check", services.run_xml_check)
+    return _redirect_with_message("/storage", "Checking episode XML files…", ok=True, job_id=job_id)
+
+
+@router.post("/storage/xml-fix")
+def trigger_xml_fix():
+    job_id = get_job_runner().submit("xml_fix", services.run_xml_fix)
+    return _redirect_with_message("/storage", "Rewriting episode XML files from their feeds…", ok=True, job_id=job_id)
 
 
 @router.post("/storage/id3-check")

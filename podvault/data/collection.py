@@ -564,39 +564,29 @@ def get_episode_xml_from_rss(rss_url: str, episode_id: str, episode_title: str =
             # Try without namespace
             items = root.findall('item')
         
-        # Search for the episode by ID (guid or id), then by title, then by link
-        for item in items:
-            # Try to find guid or id
-            guid_elem = item.find('guid')
-            if guid_elem is not None:
-                guid_text = guid_elem.text if guid_elem.text else ''
-                if guid_text == episode_id or episode_id in guid_text:
-                    # Found the episode, return its XML
-                    return ET.tostring(item, encoding='unicode')
-            
-            # Try id attribute or other identifiers
-            id_attr = item.get('id')
-            if id_attr == episode_id:
-                return ET.tostring(item, encoding='unicode')
-            
-            # Try link as identifier
-            link_elem = item.find('link')
-            link_text = link_elem.text if link_elem is not None and link_elem.text else ''
-            if link_text == episode_id or episode_id in link_text:
-                return ET.tostring(item, encoding='unicode')
-            
-            # If episode_link provided, try matching by link
-            if episode_link and link_text:
-                if link_text == episode_link or episode_link in link_text:
-                    return ET.tostring(item, encoding='unicode')
-            
-            # If episode_title provided, try matching by title
-            if episode_title:
-                title_elem = item.find('title')
-                title_text = title_elem.text if title_elem is not None and title_elem.text else ''
-                if title_text == episode_title or episode_title in title_text:
-                    return ET.tostring(item, encoding='unicode')
-        
+        # Exact matches only, strongest key first across the whole feed, and a key counts only when
+        # one item has it: substring matching paired ".../65" with ".../659", "3: X" with "300: Y",
+        # and a blank id or a <link> shared by every item (private feeds) with the first item (#1).
+        # A feed without <guid> gets the enclosure URL (else link, else title) as id: see collect_data.
+        def text(item, tag):
+            elem = item.find(tag)
+            return (elem.text or '').strip() if elem is not None else ''
+
+        def enclosure(item):
+            elem = item.find('enclosure')
+            return (elem.get('url') or '').strip() if elem is not None else ''
+
+        guid, link, title = (lambda i: text(i, 'guid')), (lambda i: text(i, 'link')), (lambda i: text(i, 'title'))
+        keys = [(episode_id, guid), (episode_id, lambda i: i.get('id') or ''), (episode_id, enclosure),
+                (episode_id, link), (episode_id, title), (episode_link, link), (episode_title, title)]
+        for wanted, value in keys:
+            wanted = (wanted or '').strip()
+            if not wanted:
+                continue
+            matches = [item for item in items if value(item) == wanted]
+            if len(matches) == 1:
+                return ET.tostring(matches[0], encoding='unicode')
+
         logger.warning(f"Episode with ID '{episode_id}' not found in RSS feed {rss_url}")
         logger.debug(f"Searched {len(items)} items in RSS feed")
         if episode_title:

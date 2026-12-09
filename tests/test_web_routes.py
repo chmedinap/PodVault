@@ -408,6 +408,24 @@ def test_storage_id3_check_runs_as_background_job(isolated_env, feed_df_factory,
     assert 'of 1 complete' in resp.text
 
 
+def test_storage_xml_check_finds_a_wrong_sidecar_and_fix_runs(isolated_env, feed_df_factory, mock_download):
+    _add_and_download_one(feed_df_factory, mock_download)
+    with get_db_connection() as conn:
+        audio = Path(conn.execute('SELECT Saved_Path FROM "test_podcast" WHERE id = ?', ('ep-1',)).fetchone()[0])
+    audio.with_suffix('.xml').write_text('<rss><channel><item><guid>ep-100</guid></item></channel></rss>')
+    client = TestClient(app, follow_redirects=False)
+    assert 'Episode XML:' in client.get('/storage').text
+
+    status = _poll_job(client, _job_id_from_redirect(client.post('/storage/xml-check', data=csrf_data(client)).headers['location']))
+    assert status['status'] == 'success' and status['message'] == '1 of 1 belong to another episode'
+    assert 'action="/storage/xml-fix"' in client.get('/storage').text
+
+    # conftest keeps the suite offline (no feed to fetch), so the fix can only report it
+    status = _poll_job(client, _job_id_from_redirect(client.post('/storage/xml-fix', data=csrf_data(client)).headers['location']))
+    assert status['status'] == 'success' and status['message'].startswith('0 fixed, 1 no longer in the feed')
+    assert 'action="/storage/xml-fix"' not in client.get('/storage').text
+
+
 def test_storage_integrity_check_runs_as_background_job(isolated_env, feed_df_factory, mock_download):
     _add_and_download_one(feed_df_factory, mock_download)
     client = TestClient(app, follow_redirects=False)
