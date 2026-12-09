@@ -648,6 +648,26 @@ Version 1.8.1. On the public demo, Cloudflare injects its bot-detection script i
 
 ---
 
+## Phase 33 — Fixes from the first outside bug reports ✅ IMPLEMENTED
+
+Version 1.9.0. The first issues filed by someone else (fracai, 2026-12-05) found four bugs that local testing hadn't. Each fix has its own PR (#11–#14) with a test that fails without it.
+
+**Episode XML matched to the wrong episode (#1, PR #11).** `get_episode_xml_from_rss` matched the episode's `<item>` by substring and took the first hit, newest first: episode 65 got 659's entry, "3:" got "300:", and in a feed whose items all share one `<link>` every episode got the first one's. Now it matches exactly: GUID first (the audio URL for feeds without one), and a link or title only when a single item has it. No match saves nothing rather than the wrong entry.
+- *Old files:* `podvault check-xml [podcast] [--apply]` and Storage → Episode XML (Check now / Fix), in `services/sidecars.py`. The check is offline (a sidecar is right when its `<guid>` equals the episode's id); Fix rewrites from the current feed and only reports, never deletes, one the feed no longer lists.
+- *Not done:* transcripts or chapters saved from a wrong entry aren't checked; re-downloading the episode replaces them.
+
+**Downloads held up every other job (#4, PR #12).** `JobRunner` had one pool of two threads, so two long downloads made "Add podcast" and the Storage checks wait for hours. Downloads (`job_type` starting with `download`) now have a pool of their own, still two at a time. Scheduled checks were never affected (they run in the scheduler thread).
+
+**`migrate-layout` ignored the filename template (#10, PR #13).** It moved files to the folder template's path under their old names, and an episode whose folder didn't change counted as done. It now builds each new name with `build_episode_base_filename` (the code downloads use) and renames every file of the episode, keeping each file's suffix after the base name (`.mp3`, `.transcript.es.vtt`); the plan shows each rename. Known limit, as before: an episode whose base name is another's plus ".something" takes that episode's files along.
+
+**The Queue's "Up next" emptied (#3, PR #14).** The page indexed the live pending list by the job's progress, but each batch of 10 marked downloaded drops out of that list, so the index ran ahead and past the end halfway through a backlog. It now finds the episode by the job's message (its title). `shortcut:` two pending episodes with the same title pick the first.
+
+**Not in this release:** the reporter's feature requests (#2, #5–#9) and collapsing a show's list in the Queue.
+
+**Tests:** 524 (was 516). **Risk:** low; nothing for users to do beyond updating, except running the XML check once.
+
+---
+
 ## Current status
 
-**Phases 0-32 complete** (latest release 1.8.1). Everything planned is implemented: the original web interface + Docker (0-6), configurable naming/scheduling/playback (7-9), the full visual redesign (10-18), the vault-specific features (19-21), job control + true single-episode download + archive-health surfacing (22), hardening (23), OPML + PodVault's own podcast feeds (24), a login page with sign-out (25), date-ordering/display fixes plus the MIT license (26), review fixes and browser hardening (27), a self-maintaining archive with the definitive CSRF fix (28), the UI repair and archive protection from the Impeccable critique (29), URL GUIDs, new-only auto-download, audio SSRF and the Library health line (30), the read-only demo mode plus the GUID-less feed fix (31), and a Content-Security-Policy (32). Tests: 516. Any new work needs a new phase.
+**Phases 0-33 complete** (latest release 1.9.0). Everything planned is implemented: the original web interface + Docker (0-6), configurable naming/scheduling/playback (7-9), the full visual redesign (10-18), the vault-specific features (19-21), job control + true single-episode download + archive-health surfacing (22), hardening (23), OPML + PodVault's own podcast feeds (24), a login page with sign-out (25), date-ordering/display fixes plus the MIT license (26), review fixes and browser hardening (27), a self-maintaining archive with the definitive CSRF fix (28), the UI repair and archive protection from the Impeccable critique (29), URL GUIDs, new-only auto-download, audio SSRF and the Library health line (30), the read-only demo mode plus the GUID-less feed fix (31), a Content-Security-Policy (32), and the fixes from the first outside bug reports (33). Tests: 524. Any new work needs a new phase.

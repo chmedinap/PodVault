@@ -383,6 +383,7 @@ The single place business logic lives, shared by the CLI and the web routes (ext
 | `opml.py` | OPML export (original feeds, or PodVault's own) and defensive OPML import |
 | `local_feed.py` | PodVault's own RSS feed per podcast, built from downloaded episodes (with `podcast:transcript`/`podcast:chapters` for archived files) |
 | `notify.py` | Notifications to ntfy and/or a JSON webhook; `notify_job_outcome` is called by the `JobRunner` |
+| `sidecars.py` | Checks each downloaded episode's `<base>.xml` against its id (`check_sidecars`, CLI `check-xml`, Storage → Episode XML) and rewrites wrong ones from the feed |
 
 Every function that can run as a background job accepts `progress_callback=` and `job_control=` keyword arguments (see [Fase 22](#job-control-single-episode-download-and-archive-health-fase-22)).
 
@@ -921,6 +922,15 @@ Version 1.8.0; the decisions are in ROADMAP.md, Phase 31.
 Version 1.8.1; the decisions are in ROADMAP.md, Phase 32.
 
 `SecurityMiddleware` makes a nonce per request (`secrets.token_urlsafe(16)`), stores it in `scope['state']['csp_nonce']` and adds `content_security_policy(nonce)` to every response that doesn't already carry a CSP, except the paths in `_CSP_EXEMPT_PATHS` (`/docs`, `/docs/oauth2-redirect`, `/redoc`). The template global `csp_nonce()` reads it, and every `<script>` is `<script nonce="{{ csp_nonce() }}">`. No inline event handlers: broken covers use `data-hide-broken` (capturing `error` listener in `base.html`'s `<head>`), the feed URL's select/copy are listeners in `podcast_detail.html`. `tests/test_csp.py` fails on a template with an `on…=` attribute or a script without the nonce.
+
+## Fixes from the First Bug Reports (Fase 33)
+
+Version 1.9.0; the decisions are in ROADMAP.md, Phase 33.
+
+- **Episode XML.** `get_episode_xml_from_rss(rss_url, episode_id, title, link)` (`data/collection.py`) matches an `<item>` by exact GUID, then exact enclosure URL, then a link or title only when exactly one item has it; otherwise `None`. `write_episode_xml` (`download/downloader.py`) writes `<base>.xml`. `services/sidecars.py`: `check_sidecars(podcast, apply)` reads each downloaded episode's `<base>.xml` offline (`sidecar_belongs_to`: `<guid>` equals the id, or for GUID-less items the enclosure URL, link or title) and with `apply` rewrites the wrong ones from the feed. CLI `check-xml`; web: Storage → Episode XML runs `run_xml_check` / `run_xml_fix` as jobs (`xml_check`, `xml_fix`) and reads the result from the job's message.
+- **Job pools.** `JobRunner` has `_download_executor` (jobs whose type starts with `download`) and `_executor` (everything else), `max_workers` threads each.
+- **`migrate-layout`.** `_migrate_podcast` computes the new folder and the new base filename from the current templates; each of the episode's files (`stem == base` or name starting with `base.`) keeps what follows the base name. Destinations that exist (other than the file itself) are reported as clashes.
+- **Queue.** `queue_page` finds the current episode in `preview_pending` by the job's `message` (the title the downloader reports), falling back to the progress index.
 
 ## Deployment (Docker)
 

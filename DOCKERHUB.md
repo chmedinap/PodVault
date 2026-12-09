@@ -70,6 +70,7 @@ Your data in `/app/data` is untouched, and the database is backed up automatical
 ## Tags
 
 - `latest`: the most recent release
+- `1.9.0`: each episode's XML file describes that episode (check old ones in Storage → Episode XML or with `podvault check-xml`); downloads no longer hold up adding podcasts; `migrate-layout` applies the filename template; the Queue keeps showing what's next
 - `1.8.1`: a Content-Security-Policy, so scripts that a proxy or an attack slips into a page don't run
 - `1.8.0`: podcasts whose feed has no episode IDs (LibriVox and others) archive each episode on its own; such episodes downloaded before go back to *not downloaded* after updating (the files stay)
 - `1.7.0`: episodes whose feed GUID is a URL work again; auto-download fetches only new episodes (use *Download all pending* for a back catalog); audio, covers and transcripts on your own network need `PODVAULT_ALLOW_PRIVATE_FEEDS=true`; a Library that opens with your archive's health
