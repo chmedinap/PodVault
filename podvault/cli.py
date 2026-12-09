@@ -137,7 +137,7 @@ def add_feed(feed_url):
 
 
 def migrate_layout(apply=False):
-    """Migrate downloaded episodes to the year/month/label folder layout."""
+    """Move and rename downloaded episodes to match the current folder and filename templates."""
     result = services.migrate_layout(apply=apply)
 
     if result.error:
@@ -150,7 +150,7 @@ def migrate_layout(apply=False):
 
     mode = "Applying changes" if apply else "Dry run (nothing moved yet)"
     print(f"{'='*60}")
-    print(f"Folder migration — {mode}")
+    print(f"Layout migration (folders and filenames) — {mode}")
     print(f"{'='*60}\n")
 
     counts = {'planned': 0, 'moved': 0, 'skipped': 0, 'error': 0}
@@ -413,7 +413,7 @@ Examples:
   podvault download podcast_name      # Download all episodes
   podvault download-last podcast_name # Download last episode only
   podvault add <feed-url>             # Add and process a feed
-  podvault migrate-layout             # Preview folder layout migration (dry run)
+  podvault migrate-layout             # Preview moving/renaming files to the naming templates (dry run)
   podvault migrate-layout --apply     # Actually move files to the new layout
   podvault verify                     # Check downloaded files still exist on disk
   podvault episodes podcast_name      # List episodes with their id and status
@@ -456,7 +456,7 @@ Examples:
     # Migrate layout command
     migrate_parser = subparsers.add_parser(
         'migrate-layout',
-        help='Migrate downloaded episodes to the year/month/label folder layout'
+        help='Move and rename downloaded episodes to match the folder and filename templates'
     )
     migrate_parser.add_argument(
         '--apply', action='store_true',
