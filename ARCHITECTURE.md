@@ -755,7 +755,7 @@ Both 404 (via `HTTPException`) if the episode isn't `status='downloaded'`, has n
 
 ## Web Interface Redesign (Fases 10-18)
 
-A full visual + information-architecture redesign, translated from a Claude Design mockup (`Redesign/Redesign.dc.html`) into this app's existing FastAPI/Jinja2/vanilla-JS stack — no SPA framework, no build step, same philosophy as the rest of the web layer.
+A full visual + information-architecture redesign, translated from a Claude Design mockup into this app's existing FastAPI/Jinja2/vanilla-JS stack — no SPA framework, no build step, same philosophy as the rest of the web layer.
 
 **Shell (`web/templates/base.html`, Fase 10):** a persistent sidebar (Library/Queue/Schedule/Activity/Storage/Settings) + sticky topbar replace the old plain `<header>`. IBM Plex Sans/Mono are self-hosted under `web/static/fonts/` and served via `StaticFiles` mounted at `/static` (`web/app.py`) rather than pulled from Google Fonts, keeping the "no CDN dependency" property the rest of the app already had. Nav badge counts and the mockup's "library size" widget were deliberately dropped — both would mean an extra DB query on every single page load, for every page, not just the one page that needs the number.
 
