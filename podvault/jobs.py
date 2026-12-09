@@ -73,10 +73,17 @@ class JobControl:
 
 
 class JobRunner:
-    """Executes callables on a bounded thread pool and tracks them in the `jobs` table."""
+    """
+    Executes callables on bounded thread pools and tracks them in the `jobs` table.
+
+    Downloads get a pool of their own: a long backlog would otherwise hold
+    every worker for hours, and adding a feed or running a Storage check
+    waited behind it (issue #4). Each pool has `max_workers` threads.
+    """
 
     def __init__(self, db_path: Optional[str] = None, max_workers: int = 2):
         self.db_path = db_path or config.DB_PATH
+        self._download_executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix='job-download')
         self._executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix='job')
         self._controls: dict = {}
         self._controls_lock = threading.Lock()
@@ -111,7 +118,9 @@ class JobRunner:
         with get_db_connection(self.db_path) as conn:
             jobs_db.create_job(conn, job_id, job_type, podcast_name=podcast_name)
 
-        self._executor.submit(self._run, job_id, target, args, kwargs, control, job_type, podcast_name)
+        # download_all, download_last, download_episode
+        executor = self._download_executor if job_type.startswith('download') else self._executor
+        executor.submit(self._run, job_id, target, args, kwargs, control, job_type, podcast_name)
         return job_id
 
     def _run(self, job_id: str, target: Callable[..., Any], args: tuple, kwargs: dict, control: JobControl,
@@ -186,6 +195,7 @@ class JobRunner:
         return control.is_paused() if control else False
 
     def shutdown(self, wait: bool = True) -> None:
+        self._download_executor.shutdown(wait=wait)
         self._executor.shutdown(wait=wait)
 
 

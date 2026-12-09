@@ -229,3 +229,21 @@ def test_job_whose_result_reports_failure_is_marked_failed(isolated_env):
 
     assert job['status'] == 'failed'
     assert job['error'] == 'network down'
+
+
+def test_downloads_filling_every_worker_dont_hold_up_adding_a_feed(isolated_env):
+    # Issue #4: a long download backlog kept new feeds from syncing until it was done
+    runner = JobRunner(max_workers=1)
+    release = threading.Event()
+    try:
+        def slow_download(progress_callback=None, job_control=None):
+            release.wait(5)
+
+        downloads = [runner.submit('download_all', slow_download) for _ in range(2)]
+        add = runner.submit('add_feed', lambda progress_callback=None, job_control=None: 'added')
+        assert _wait_for_completion(runner, add, timeout=2)['status'] == 'success'
+        with get_db_connection(runner.db_path) as conn:
+            assert jobs_db.get_job(conn, downloads[0])['status'] == 'running'
+    finally:
+        release.set()
+        runner.shutdown(wait=True)
