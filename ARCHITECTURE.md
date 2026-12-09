@@ -958,6 +958,7 @@ Version 1.9.0; the decisions are in ROADMAP.md, Phase 33.
 | `PODVAULT_FEED_TOKEN` | `config.FEED_TOKEN` | unset (derived from the password) |
 | `PODVAULT_ALLOWED_HOSTS` | `config.ALLOWED_HOSTS` | unset (IP addresses and local names only) |
 | `PODVAULT_ALLOW_PRIVATE_FEEDS` | `config.ALLOW_PRIVATE_FEEDS` | `false` |
+| `PODVAULT_USER_AGENT` | `config.USER_AGENT` | `PodVault/<version> (+https://podvault.dev)` |
 | `PODVAULT_MIN_FREE_GB` | `config.MIN_FREE_GB` | `5` (`0` = off) |
 | `PODVAULT_NTFY_URL` / `PODVAULT_NTFY_TOKEN` | `config.NTFY_URL` / `config.NTFY_TOKEN` | unset (no ntfy notifications) |
 | `PODVAULT_WEBHOOK_URL` | `config.WEBHOOK_URL` | unset (no webhook) |
