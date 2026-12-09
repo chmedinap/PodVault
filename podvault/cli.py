@@ -175,6 +175,26 @@ def migrate_layout(apply=False):
     return result.success
 
 
+def check_xml(podcast_name=None, apply=False):
+    """Find episode XML sidecars that describe another episode; with --apply, rewrite them."""
+    result = services.check_sidecars(podcast_name, apply=apply)
+    if result.error:
+        print(f"❌ {result.error}")
+        return False
+
+    icons = {'wrong': '⚠️ ', 'fixed': '✅', 'not_in_feed': '⏭️ '}
+    for issue in result.issues:
+        print(f"{icons[issue.status]} [{issue.podcast_name}] {issue.episode_title}")
+        print(f"   {issue.path}")
+        if issue.detail:
+            print(f"   ({issue.detail})")
+
+    print(f"\n📊 {result.checked} XML file(s) checked, {len(result.issues)} belong to another episode.")
+    if not apply and result.issues:
+        print("   This was a dry run. Run 'podvault check-xml --apply' to rewrite them from the feed.")
+    return True
+
+
 def verify_files(podcast_name=None):
     """Check that downloaded episodes still exist on disk."""
     result = services.verify_files(podcast_name)
@@ -416,6 +436,7 @@ Examples:
   podvault migrate-layout             # Preview folder layout migration (dry run)
   podvault migrate-layout --apply     # Actually move files to the new layout
   podvault verify                     # Check downloaded files still exist on disk
+  podvault check-xml [--apply]        # Find (and fix) episode XML files saved for the wrong episode
   podvault episodes podcast_name      # List episodes with their id and status
   podvault rename podcast_name <id> "New Title"  # Set a custom display name
   podvault rename podcast_name <id> ""           # Clear the custom name
@@ -466,6 +487,11 @@ Examples:
     # Verify command
     verify_parser = subparsers.add_parser('verify', help='Check that downloaded episodes still exist on disk')
     verify_parser.add_argument('podcast', nargs='?', help='Podcast name (optional, checks all if omitted)')
+
+    check_xml_parser = subparsers.add_parser('check-xml', help='Find episode XML files saved for the wrong episode')
+    check_xml_parser.add_argument('podcast', nargs='?', help='Podcast name (optional, checks all if omitted)')
+    check_xml_parser.add_argument('--apply', action='store_true',
+                                  help='Rewrite the wrong ones from the feed (default: dry run, only reports)')
 
     # Episodes command
     episodes_parser = subparsers.add_parser('episodes', help='List episodes of a podcast with their id and status')
@@ -541,6 +567,8 @@ Examples:
             success = migrate_layout(apply=args.apply)
         elif args.command == 'verify':
             success = verify_files(args.podcast)
+        elif args.command == 'check-xml':
+            success = check_xml(args.podcast, apply=args.apply)
         elif args.command == 'episodes':
             success = list_episodes(args.podcast)
         elif args.command == 'rename':
