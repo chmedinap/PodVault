@@ -74,6 +74,14 @@
 </div>
 
 <div class="card">
+  <div style="font-size:14px; font-weight:600; margin-bottom:12px;">Job notice</div>
+  <label class="row" style="gap:10px; flex-wrap:nowrap; cursor:pointer;">
+    <span class="toggle"><input type="checkbox" id="job-notice" checked><span class="toggle-track"></span></span>
+    <span class="muted" style="font-size:12.5px;">Show a floating notice on every page while something is downloading or syncing. Saved in this browser only.</span>
+  </label>
+</div>
+
+<div class="card">
   <div style="font-size:14px; font-weight:600; margin-bottom:12px;">Environment</div>
   <table>
     <tbody>
@@ -94,6 +102,15 @@
 </div>
 
 <script nonce="{{ csp_nonce() }}">
+// Read by base.html on every page. Storage can be blocked (private window): then the notice just stays on.
+(function () {
+  const toggle = document.getElementById('job-notice');
+  try { toggle.checked = localStorage.getItem('podvault:job-notice') !== 'off'; } catch (e) { toggle.disabled = true; }
+  toggle.addEventListener('change', function () {
+    if (toggle.checked) localStorage.removeItem('podvault:job-notice'); else localStorage.setItem('podvault:job-notice', 'off');
+  });
+})();
+
 const folderInput = document.getElementById('folder_template');
 const filenameInput = document.getElementById('filename_template');
 const previewBox = document.getElementById('preview-box');

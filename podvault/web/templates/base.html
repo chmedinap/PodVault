@@ -507,7 +507,6 @@
   </div>
   <div class="progress job-strip-progress"><div id="job-strip-bar" class="progress-bar"></div></div>
   <a href="/queue" class="btn btn-secondary btn-sm">View queue</a>
-  <button type="button" id="job-strip-cancel" class="btn danger btn-sm" aria-label="Cancel this download">Cancel</button>
   <button type="button" id="job-strip-dismiss" class="job-strip-dismiss" aria-label="Dismiss">✕</button>
 </div>
 
@@ -749,9 +748,11 @@ playerSeek.addEventListener('change', function () {
   };
   const jobStripDetail = document.getElementById('job-strip-detail');
   const jobStripBar = document.getElementById('job-strip-bar');
-  const jobStripCancel = document.getElementById('job-strip-cancel');
   const jobStripDismiss = document.getElementById('job-strip-dismiss');
   let jobStripDismissed = false;
+  // Settings › Job notice, per browser. Off hides the strip; the toast when a job ends still shows.
+  let jobStripOff = false;
+  try { jobStripOff = localStorage.getItem('podvault:job-notice') === 'off'; } catch (e) { /* storage blocked: show it */ }
   let lastKnownStatus = null;
 
   function renderJob(job) {
@@ -774,7 +775,7 @@ playerSeek.addEventListener('change', function () {
       return;
     }
     lastKnownStatus = job.status;
-    if (jobStripDismissed) return;
+    if (jobStripDismissed || jobStripOff) return;
     const pct = job.total ? Math.round((job.progress / job.total) * 100) : 0;
     jobStripLabel.textContent = JOB_LABELS[job.job_type] || job.job_type.replace(/_/g, ' ');
     jobStripDetail.textContent = job.message || job.podcast_name || '';
@@ -789,10 +790,6 @@ playerSeek.addEventListener('change', function () {
     fetch(url).then(window.podvaultCheckAuth).then(function (r) { return r.ok ? r.json() : null; }).then(renderJob).catch(function () {});
   }
 
-  jobStripCancel.addEventListener('click', function () {
-    if (!activeJobId) return;
-    fetch('/jobs/' + activeJobId + '/cancel', { method: 'POST', headers: window.podvaultCsrfHeaders() }).then(window.podvaultCheckAuth).then(pollJob);
-  });
   jobStripDismiss.addEventListener('click', function () {
     jobStripDismissed = true;
     jobStrip.style.display = 'none';
