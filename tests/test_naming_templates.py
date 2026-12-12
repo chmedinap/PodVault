@@ -1,6 +1,6 @@
 """
-Tests for the naming template engine (`download/utils.py`), introduced in
-ROADMAP.md Fase 7 to let folder/filename layout be configured instead of
+Tests for the naming template engine (`download/utils.py`), that lets the
+folder/filename layout be configured instead of
 hardcoded.
 """
 

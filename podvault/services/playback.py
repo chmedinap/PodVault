@@ -1,5 +1,5 @@
 """
-Service for the web player (ROADMAP.md Fase 9): resolves the audio file and
+Service for the web player: resolves the audio file and
 cover image for an already-downloaded episode.
 
 Only episodes with status='downloaded' are playable — there's no support
