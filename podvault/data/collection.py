@@ -9,7 +9,7 @@ import unicodedata
 import requests
 import json
 import xml.etree.ElementTree as ET
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import parse_qs, urljoin, urlparse
 from typing import Tuple, Optional
 from datetime import datetime, timedelta
 from collections import OrderedDict
@@ -17,7 +17,7 @@ import pandas as pd
 import feedparser
 from podvault import config
 from podvault.config import EPISODE_STATUS_NOT_DOWNLOADED
-from podvault.validation import validate_feed_url
+from podvault.validation import check_external, validate_feed_url
 
 # Set up logging
 from podvault.logging_config import setup_logging
@@ -80,6 +80,12 @@ def _fetch_error_reason(error: requests.RequestException, rss_url: str) -> str:
     return str(error)
 
 
+def _check_redirect(response: requests.Response, **kwargs) -> None:
+    """Response hook: refuse a feed's redirect to this machine or the local network before following it."""
+    if response.is_redirect:
+        check_external(urljoin(response.url, response.headers['Location']))
+
+
 def fetch_rss(rss_url: str) -> Tuple[Optional[bytes], Optional[str]]:
     """
     Get RSS feed content from cache or download if not cached or expired.
@@ -127,7 +133,8 @@ def fetch_rss(rss_url: str) -> Tuple[Optional[bytes], Optional[str]]:
     # Download and cache
     try:
         logger.debug(f"Downloading RSS feed: {rss_url}")
-        response = requests.get(rss_url, timeout=config.DOWNLOAD_TIMEOUT)
+        check_external(rss_url)
+        response = requests.get(rss_url, timeout=config.DOWNLOAD_TIMEOUT, hooks={'response': _check_redirect})
         response.raise_for_status()
         content = response.content
         content_size = len(content)

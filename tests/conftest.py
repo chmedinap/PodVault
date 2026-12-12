@@ -23,6 +23,12 @@ def no_episode_xml_fetch(monkeypatch):
     monkeypatch.setattr('podvault.download.downloader.get_episode_xml_from_rss', lambda *a, **k: None)
 
 
+@pytest.fixture(autouse=True)
+def no_dns_lookups(monkeypatch):
+    """Fetching resolves the host first (validation.check_external); keep the suite offline."""
+    monkeypatch.setattr('podvault.validation._resolves_to_internal', lambda host: False)
+
+
 @pytest.fixture
 def isolated_env(tmp_path, monkeypatch):
     """Point the app at a throwaway DB/downloads folder and cwd, per test."""
