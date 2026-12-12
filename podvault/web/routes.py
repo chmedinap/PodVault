@@ -251,6 +251,17 @@ def _filter_episodes(episodes, filter_name: str):
     return episodes
 
 
+def _page_links(page: int, total_pages: int) -> list:
+    """Page numbers to link to: the first, the last and two on each side of the current one; None marks a gap."""
+    links = []
+    for number in range(1, total_pages + 1):
+        if number in (1, total_pages) or abs(number - page) <= 2:
+            links.append(number)
+        elif links[-1] is not None:
+            links.append(None)
+    return links
+
+
 @router.get("/podcasts/{name}", response_class=HTMLResponse)
 def podcast_detail(
     request: Request, name: str, page: int = 1, ep_filter: str = 'All',
@@ -286,6 +297,7 @@ def podcast_detail(
         "episodes": episodes_page,
         "page": page,
         "total_pages": total_pages,
+        "page_links": _page_links(page, total_pages),
         "total_episodes": total_episodes,
         "total_filtered": total_filtered,
         "ep_filters": EPISODE_FILTERS,

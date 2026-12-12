@@ -952,3 +952,28 @@ def test_queue_shows_a_running_batch_of_single_episodes_without_up_next(isolated
     assert 'Downloading episode 1 of 2' in html
     assert 'Up next' not in html  # it isn't working through the whole pending list
     assert '~~' not in html and '~—' not in html
+
+
+def test_page_links_show_the_ends_and_the_pages_around_the_current_one():
+    from podvault.web.routes import _page_links
+    assert _page_links(1, 3) == [1, 2, 3]
+    assert _page_links(1, 18) == [1, 2, 3, None, 18]
+    assert _page_links(9, 18) == [1, None, 7, 8, 9, 10, 11, None, 18]
+    assert _page_links(18, 18) == [1, None, 16, 17, 18]
+
+
+def test_podcast_pages_link_to_first_last_and_numbers_keeping_the_filter(isolated_env, feed_df_factory):
+    import re
+    episodes = [{'id': f'ep-{i}', 'title': f'Episode {i}', 'published': '2024-01-01'} for i in range(1, 152)]  # 4 pages
+    with patch('podvault.services.feeds.collect_data', return_value=feed_df_factory(episodes=episodes)):
+        services.add_feed('https://example.com/test_podcast.xml')
+
+    def links(page):
+        html = TestClient(app).get(f'/podcasts/test_podcast?page={page}&ep_filter=Pending').text
+        assert re.findall(r'aria-label="Page (\d+) of 4" aria-current="page"', html) == [str(page)]
+        return {label: target for target, label in
+                re.findall(r'href="/podcasts/test_podcast\?ep_filter=Pending&(?:amp;)?page=(\d+)"[^>]*aria-label="([^"]+)"', html)}
+
+    assert links(2) == {'First page': '1', 'Previous page': '1', 'Next page': '3', 'Last page': '4',
+                        **{f'Page {n} of 4': str(n) for n in range(1, 5)}}
+    assert 'First page' not in links(1) and 'Last page' not in links(4)
