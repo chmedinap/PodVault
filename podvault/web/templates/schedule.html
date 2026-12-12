@@ -42,12 +42,7 @@
         </div>
       </a>
       <div class="row sched-interval" role="radiogroup" aria-label="Check {{ s.display_name or s.podcast_name }} every" style="gap:3px;">
-        <input class="pill-radio" type="radio" name="interval_hours" id="iv-{{ s.podcast_name }}-0" value="0" {{ 'checked' if not s.interval_hours else '' }}>
-        <label class="pill-radio-label" for="iv-{{ s.podcast_name }}-0">off</label>
-        {% for hours in interval_choices %}
-        <input class="pill-radio" type="radio" name="interval_hours" id="iv-{{ s.podcast_name }}-{{ hours }}" value="{{ hours }}" {{ 'checked' if s.interval_hours == hours else '' }}>
-        <label class="pill-radio-label" for="iv-{{ s.podcast_name }}-{{ hours }}">{{ '7d' if hours == 168 else hours ~ 'h' }}</label>
-        {% endfor %}
+        {% with current = s.interval_hours, id_prefix = 'iv-' ~ s.podcast_name %}{% include "_interval_choices.html" %}{% endwith %}
       </div>
       <div class="sched-auto">
         <label class="toggle">

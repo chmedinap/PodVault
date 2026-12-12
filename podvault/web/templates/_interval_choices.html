@@ -1,0 +1,13 @@
+{# Radio pills for a check interval: `current` (hours, or none when off) and `id_prefix`, unique on the page.
+   An interval set from the CLI that isn't one of the choices gets its own pill: with nothing checked,
+   the form couldn't be submitted. #}
+<input class="pill-radio" type="radio" name="interval_hours" id="{{ id_prefix }}-0" value="0" {{ 'checked' if not current else '' }}>
+<label class="pill-radio-label" for="{{ id_prefix }}-0">off</label>
+{% for hours in interval_choices %}
+<input class="pill-radio" type="radio" name="interval_hours" id="{{ id_prefix }}-{{ hours }}" value="{{ hours }}" {{ 'checked' if current == hours else '' }}>
+<label class="pill-radio-label" for="{{ id_prefix }}-{{ hours }}">{{ '7d' if hours == 168 else hours ~ 'h' }}</label>
+{% endfor %}
+{% if current and current not in interval_choices %}
+<input class="pill-radio" type="radio" name="interval_hours" id="{{ id_prefix }}-{{ current }}" value="{{ current }}" checked>
+<label class="pill-radio-label" for="{{ id_prefix }}-{{ current }}" style="white-space:nowrap;">{{ current }}h (custom)</label>
+{% endif %}

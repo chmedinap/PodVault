@@ -952,3 +952,20 @@ def test_queue_shows_a_running_batch_of_single_episodes_without_up_next(isolated
     assert 'Downloading episode 1 of 2' in html
     assert 'Up next' not in html  # it isn't working through the whole pending list
     assert '~~' not in html and '~—' not in html
+
+
+def test_interval_set_from_the_cli_shows_as_the_checked_choice(isolated_env, feed_df_factory):
+    """Without a checked interval the form can't be submitted, so auto-download couldn't be changed (issue #5)."""
+    import re
+    with patch('podvault.services.feeds.collect_data', return_value=feed_df_factory()):
+        services.add_feed('https://example.com/test_podcast.xml')
+    client = TestClient(app)
+
+    for hours, label in ((3, '3h (custom)'), (1, '1h')):
+        services.set_podcast_schedule('test_podcast', interval_hours=hours, auto_download=False)
+        for url in ('/schedule', '/podcasts/test_podcast'):
+            html = client.get(url).text
+            checked = re.findall(r'name="interval_hours" id="([^"]+)" value="(\d+)" checked', html)
+            assert [value for _, value in checked] == [str(hours)], url
+            assert f'for="{checked[0][0]}"' in html and f'>{label}</label>' in html
+            assert ('(custom)' in html) == (hours == 3)
