@@ -34,7 +34,14 @@
     </div>
     <div class="mono act-podcast" style="font-size:12px; color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ j.podcast_name or '—' }}</div>
     <div class="mono act-duration" style="font-size:12px; color:var(--dim);">{{ row.duration_label }}</div>
-    <div class="mono act-when" style="font-size:12px; color:var(--faint); text-align:right;">{{ row.when_label }}</div>
+    <div class="mono act-when" style="font-size:12px; color:var(--faint); text-align:right;">
+      {% if row.stoppable %}
+      <form method="post" action="/jobs/{{ j.id }}/cancel" class="inline">{{ csrf_field() }}
+        <input type="hidden" name="return_to" value="/activity?filter={{ active_filter }}">
+        <button type="submit" class="secondary btn-sm" aria-label="Stop this job">Stop</button>
+      </form>
+      {% else %}{{ row.when_label }}{% endif %}
+    </div>
   </div>
   {% endfor %}
 </div>

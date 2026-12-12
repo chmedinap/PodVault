@@ -405,6 +405,7 @@ def activity_page(request: Request, filter: str = 'All'):
             'job': j,
             'duration_label': _job_duration_label(j['created_at'], j['updated_at']),
             'when_label': _relative_time(j['updated_at']),
+            'stoppable': j['status'] in ('pending', 'running') and j['job_type'] in STOPPABLE_JOB_TYPES,
         }
         for j in visible_jobs
     ]
@@ -419,6 +420,8 @@ def activity_page(request: Request, filter: str = 'All'):
 
 # download_episode: one episode, or a set of them (auto-download's new episodes, re-downloading corrupt files)
 DOWNLOAD_JOB_TYPES = ('download_all', 'download_last', 'download_episode')
+# Jobs that stop between files when asked; the others (syncs, imports) run to the end regardless
+STOPPABLE_JOB_TYPES = DOWNLOAD_JOB_TYPES + ('integrity_check', 'id3_check', 'id3_retag', 'xml_check', 'xml_fix')
 
 
 def _avg_episode_size(podcast_info) -> Optional[float]:
@@ -943,7 +946,7 @@ def cancel_job(job_id: str, return_to: Optional[str] = Form(None)):
     found = get_job_runner().cancel(job_id)
     if not found:
         return _redirect_with_message(target, "That job has already finished.", ok=False)
-    return _redirect_with_message(target, "Download stopped. Finished episodes are kept.", ok=True)
+    return _redirect_with_message(target, "Job stopped. Finished files are kept.", ok=True)
 
 
 @router.post("/jobs/{job_id}/pause")
@@ -964,7 +967,7 @@ def resume_job(job_id: str, return_to: Optional[str] = Form(None)):
     return _redirect_with_message(target, "Queue resumed.", ok=True)
 
 
-@router.post("/jobs/{job_id}/skip/{episode_id}")
+@router.post("/jobs/{job_id}/skip/{episode_id:path}")
 def skip_episode(job_id: str, episode_id: str, return_to: Optional[str] = Form(None)):
     target = _safe_redirect_target(return_to, "/queue")
     found = get_job_runner().skip(job_id, episode_id)

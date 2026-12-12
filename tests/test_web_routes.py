@@ -952,3 +952,35 @@ def test_queue_shows_a_running_batch_of_single_episodes_without_up_next(isolated
     assert 'Downloading episode 1 of 2' in html
     assert 'Up next' not in html  # it isn't working through the whole pending list
     assert '~~' not in html and '~—' not in html
+
+
+def test_queue_can_fold_a_podcast_and_skip_an_episode_whose_id_is_a_url(isolated_env, feed_df_factory):
+    import re
+    episodes = [{'id': f'https://ex.com/{i}?p=1', 'title': f'Episode {i}', 'published': f'2024-01-0{i}'} for i in (1, 2, 3)]
+    with patch('podvault.services.feeds.collect_data', return_value=feed_df_factory(episodes=episodes)):
+        services.add_feed('https://example.com/test_podcast.xml')
+    job_id, release = _submit_blocking_job(podcast_name='test_podcast')
+    client = TestClient(app, follow_redirects=False)
+    try:
+        html = client.get('/queue').text
+        assert '1 running' in html and 'estimated speed' not in html
+        assert re.search(r'<details class="up-next" data-podcast="test_podcast" open', html)
+
+        skip_url = re.search(r'action="(/jobs/[^"]+/skip/[^"]+)"', html).group(1)
+        assert client.post(skip_url, data=csrf_data(client)).status_code == 303
+        assert get_job_runner().get_control(job_id).should_skip('https://ex.com/2?p=1')
+    finally:
+        release.set()
+        _poll_job(client, job_id)
+
+
+def test_the_floating_notice_has_no_cancel_and_activity_stops_jobs_instead(isolated_env):
+    client = TestClient(app, follow_redirects=False)
+    assert 'job-strip-cancel' not in client.get('/').text
+    assert 'id="job-notice"' in client.get('/settings').text
+
+    with get_db_connection() as conn:
+        jobs_db.create_job(conn, 'sync-1', 'add_feed')  # a sync can't be stopped halfway: no button
+        jobs_db.create_job(conn, 'check-1', 'integrity_check')
+    html = client.get('/activity').text
+    assert 'action="/jobs/check-1/cancel"' in html and 'action="/jobs/sync-1/cancel"' not in html

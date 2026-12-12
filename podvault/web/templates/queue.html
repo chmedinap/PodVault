@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Queue - PodVault{% endblock %}
 {% block topbar_title %}Download queue{% endblock %}
-{% block topbar_subtitle %}{{ active_downloads|length }} running · estimated speed & ETA{% endblock %}
+{% block topbar_subtitle %}{{ active_downloads|length }} running{% if pending_job_count %} · {{ pending_job_count }} waiting{% endif %}{% endblock %}
 {% block content %}
 
 {% if not active_downloads %}
@@ -49,11 +49,11 @@
   </div>
 
   {% if d.up_next %}
-  <div style="margin-top:18px;">
-    <div class="row" style="gap:10px; align-items:baseline; margin-bottom:8px;">
-      <div style="font-size:13px; font-weight:600;">Up next</div>
-      <div class="mono muted" style="font-size:12px;">{{ d.up_next|length }} episode(s){% if d.up_next_total_size %} · ~{{ d.up_next_total_size }}{% endif %}</div>
-    </div>
+  <details class="up-next" data-podcast="{{ d.job.podcast_name }}" open style="margin-top:18px;">
+    <summary style="margin-bottom:8px; cursor:pointer;">
+      <span style="font-size:13px; font-weight:600; margin:0 6px 0 4px;">Up next</span>
+      <span class="mono muted" style="font-size:12px;">{{ d.up_next|length }} episode(s){% if d.up_next_total_size %} · ~{{ d.up_next_total_size }}{% endif %}</span>
+    </summary>
     <div style="border:1px solid var(--border); border-radius:10px; overflow:hidden;">
       {% for row in d.up_next %}
       <div style="display:grid; grid-template-columns:26px minmax(0,1fr) 90px 80px 26px; gap:10px; align-items:center; padding:9px 12px; border-bottom:1px solid var(--border);">
@@ -61,7 +61,7 @@
         <div style="font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ row.episode.custom_title or row.episode.title }}</div>
         <div class="mono" style="font-size:12px; color:var(--muted);">{{ "~" ~ row.estimated_size if row.estimated_size else "—" }}</div>
         <div class="mono" style="font-size:12px; color:var(--dim);" title="Estimated time until it starts">{{ "~" ~ row.estimated_wait if row.estimated_wait else "—" }}</div>
-        <form method="post" action="/jobs/{{ d.job.id }}/skip/{{ row.episode.episode_id }}" class="inline">{{ csrf_field() }}
+        <form method="post" action="/jobs/{{ d.job.id }}/skip/{{ row.episode.episode_id|urlencode }}" class="inline">{{ csrf_field() }}
           <input type="hidden" name="return_to" value="/queue">
           <button type="submit" class="secondary" style="padding:2px 6px; font-size:12px;"
                   aria-label="Remove {{ row.episode.custom_title or row.episode.title }} from the queue" title="Remove from queue">✕</button>
@@ -69,7 +69,7 @@
       </div>
       {% endfor %}
     </div>
-  </div>
+  </details>
   {% endif %}
 </div>
 {% endfor %}
@@ -92,4 +92,15 @@
   </div>
   {% endif %}
 </div>
+
+<script nonce="{{ csp_nonce() }}">
+// A folded list stays folded across reloads, in this browser
+document.querySelectorAll('.up-next').forEach(function (list) {
+  const key = 'podvault:queue-folded:' + list.dataset.podcast;
+  try { list.open = !localStorage.getItem(key); } catch (e) { return; }  // storage blocked: always open
+  list.addEventListener('toggle', function () {
+    if (list.open) localStorage.removeItem(key); else localStorage.setItem(key, '1');
+  });
+});
+</script>
 {% endblock %}
