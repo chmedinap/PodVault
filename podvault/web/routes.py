@@ -12,7 +12,7 @@ and renaming an episode are local, fast operations, so they just run
 inline and redirect back with a status message.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 from urllib.parse import quote, urlencode
@@ -24,6 +24,7 @@ from podvault import config, scheduler, services
 from podvault.database import jobs as jobs_db
 from podvault.database.backup import get_backup_dir
 from podvault.database.connection import get_db_connection
+from podvault.database.scheduling import next_check_at
 from podvault.download.extras import saved_extra, saved_extras
 from podvault.services.episodes import SEARCH_MIN_LENGTH
 from podvault.download.utils import AUDIO_MIME_TYPES, TEMPLATE_VARIABLES
@@ -85,24 +86,18 @@ def _relative_time(iso_timestamp: Optional[str]) -> str:
     return f"{int(hours / 24)}d ago"
 
 
-def _next_check_label(last_checked_at: Optional[str], interval_hours: Optional[int]) -> str:
+def _next_check_label(podcast_name: str, last_checked_at: Optional[str], interval_hours: Optional[int]) -> str:
     if not interval_hours:
         return 'off'
-    if not last_checked_at:
-        return 'now'
-    try:
-        last_checked = datetime.fromisoformat(last_checked_at)
-        if last_checked.tzinfo is None:
-            last_checked = last_checked.replace(tzinfo=timezone.utc)
-    except ValueError:
-        return 'now'
-
-    remaining = (last_checked + timedelta(hours=interval_hours) - datetime.now(timezone.utc)).total_seconds()
+    due_at = next_check_at(podcast_name, last_checked_at, interval_hours)
+    remaining = (due_at - datetime.now(timezone.utc)).total_seconds() if due_at else 0
     if remaining <= 0:
         return 'now'
+    if remaining < 3600:
+        return f"in {max(int(remaining / 60), 1)} min"
     hours = remaining / 3600
     if hours < 24:
-        return f"in {max(int(hours), 1)}h"
+        return f"in {int(hours)}h"
     return f"in {int(hours / 24)}d"
 
 
@@ -364,7 +359,7 @@ def schedule_page(request: Request, msg: Optional[str] = None, ok: Optional[str]
         {
             'schedule': s,
             'last_checked_label': _relative_time(s.last_checked_at),
-            'next_check_label': _next_check_label(s.last_checked_at, s.interval_hours),
+            'next_check_label': _next_check_label(s.podcast_name, s.last_checked_at, s.interval_hours),
         }
         for s in schedules
     ]

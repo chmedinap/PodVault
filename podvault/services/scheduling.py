@@ -31,7 +31,7 @@ from podvault.validation import validate_podcast_name
 logger = setup_logging(__name__)
 
 # Fixed choices offered by the web UI; the CLI/service accept any positive integer.
-INTERVAL_CHOICES_HOURS = (6, 12, 24, 168)
+INTERVAL_CHOICES_HOURS = (1, 6, 12, 24, 168)
 
 
 def get_podcast_schedule(podcast_name: str) -> ScheduleInfo:

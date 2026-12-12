@@ -5,7 +5,8 @@ add_schedule_columns_to_summary() in schema.py).
 """
 
 import sqlite3
-from datetime import datetime, timezone
+import zlib
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from podvault.database.schema import add_schedule_columns_to_summary
@@ -72,10 +73,27 @@ def get_all_schedules(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
     ]
 
 
+def next_check_at(podcast_name: str, last_checked_at: Optional[str], interval_hours: int) -> Optional[datetime]:
+    """
+    When a podcast's next check is due, or None if it's due now (never checked, or an unreadable timestamp).
+
+    Each podcast waits up to 10% longer than its interval, always the same amount for the same name,
+    so feeds added together drift apart instead of all refreshing at once.
+    """
+    try:
+        last_checked = datetime.fromisoformat(last_checked_at or '')
+    except ValueError:
+        return None
+    if last_checked.tzinfo is None:
+        last_checked = last_checked.replace(tzinfo=timezone.utc)
+    spread = zlib.crc32(podcast_name.encode('utf-8')) % 1000 / 10000  # not hash(): it changes on every restart
+    return last_checked + timedelta(hours=interval_hours * (1 + spread))
+
+
 def get_due_podcasts(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
     """
     Return every podcast with a configured check interval whose feed is due
-    to be re-checked (never checked, or `now - last_checked_at >= interval`).
+    to be re-checked (see `next_check_at`).
 
     Each item: {'name', 'rss_feed_url', 'auto_download'}.
     """
@@ -89,17 +107,9 @@ def get_due_podcasts(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
     now = datetime.now(timezone.utc)
     due = []
     for name, rss_feed_url, auto_download, last_checked_at, interval_hours in cursor.fetchall():
-        if last_checked_at:
-            try:
-                last_checked = datetime.fromisoformat(last_checked_at)
-                if last_checked.tzinfo is None:
-                    last_checked = last_checked.replace(tzinfo=timezone.utc)
-                elapsed_hours = (now - last_checked).total_seconds() / 3600
-                if elapsed_hours < interval_hours:
-                    continue
-            except ValueError:
-                pass  # unparseable timestamp: treat as never checked, so it's due
-
+        due_at = next_check_at(name, last_checked_at, interval_hours)
+        if due_at and due_at > now:
+            continue
         due.append({'name': name, 'rss_feed_url': rss_feed_url, 'auto_download': bool(auto_download)})
 
     return due
