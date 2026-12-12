@@ -188,3 +188,32 @@ def test_run_due_checks_does_not_queue_a_second_download_for_the_same_podcast(is
 
     assert not result.checked[0].auto_download_triggered
     runner.return_value.submit.assert_not_called()
+
+
+def test_feeds_checked_together_drift_apart_by_at_most_10_percent():
+    from datetime import datetime, timedelta, timezone
+    from podvault.database.scheduling import next_check_at
+    checked = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    due = [next_check_at(name, checked.isoformat(), 10) for name in ('show_a', 'show_b', 'show_c')]
+
+    assert len(set(due)) == 3
+    assert all(timedelta(hours=10) <= d - checked < timedelta(hours=11) for d in due)
+    assert due[0] == next_check_at('show_a', checked.isoformat(), 10)  # the same for a feed every time
+    assert next_check_at('show_a', None, 10) is None and next_check_at('show_a', 'garbage', 10) is None
+
+
+def test_run_due_checks_waits_for_the_interval(isolated_env, feed_df_factory):
+    from datetime import datetime, timedelta, timezone
+    _add_podcast(feed_df_factory)
+    services.set_podcast_schedule('test_podcast', interval_hours=1, auto_download=False)
+
+    def checked_minutes_ago(minutes):
+        with get_db_connection(config.DB_PATH) as conn:
+            conn.execute("UPDATE summary SET last_checked_at = ?",
+                         ((datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat(),))
+            conn.commit()
+        with patch('podvault.services.feeds.collect_data', return_value=feed_df_factory()):
+            return len(services.run_due_checks().checked)
+
+    assert checked_minutes_ago(59) == 0
+    assert checked_minutes_ago(67) == 1

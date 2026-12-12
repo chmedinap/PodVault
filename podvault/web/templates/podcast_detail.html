@@ -68,12 +68,7 @@
         <span class="muted" style="font-size:12.5px;">Download new episodes automatically</span>
       </label>
       <div class="row" style="gap:6px; margin-bottom:12px;">
-        <input class="pill-radio" type="radio" name="interval_hours" id="iv-0" value="0" {{ 'checked' if not schedule.interval_hours else '' }}>
-        <label class="pill-radio-label" for="iv-0">off</label>
-        {% for hours in interval_choices %}
-        <input class="pill-radio" type="radio" name="interval_hours" id="iv-{{ hours }}" value="{{ hours }}" {{ 'checked' if schedule.interval_hours == hours else '' }}>
-        <label class="pill-radio-label" for="iv-{{ hours }}">{{ '7d' if hours == 168 else hours ~ 'h' }}</label>
-        {% endfor %}
+        {% with current = schedule.interval_hours, id_prefix = 'iv' %}{% include "_interval_choices.html" %}{% endwith %}
       </div>
       <button type="submit" class="secondary btn-sm" style="width:100%; justify-content:center;">Save</button>
     </form>
@@ -221,11 +216,22 @@ document.addEventListener('click', function (event) {
 </script>
 
 {% if total_pages > 1 %}
-<div class="row" style="justify-content:center; margin-top:1rem;">
-  {% if page > 1 %}<a href="/podcasts/{{ podcast_name }}?page={{ page - 1 }}&ep_filter={{ active_ep_filter }}">&larr; Previous</a>{% endif %}
-  <span class="muted">Page {{ page }} of {{ total_pages }}</span>
-  {% if page < total_pages %}<a href="/podcasts/{{ podcast_name }}?page={{ page + 1 }}&ep_filter={{ active_ep_filter }}">Next &rarr;</a>{% endif %}
-</div>
+{% set page_url = '/podcasts/' ~ podcast_name ~ '?ep_filter=' ~ active_ep_filter ~ '&page=' %}
+<nav class="row" aria-label="Episode pages" style="justify-content:center; gap:6px; margin-top:1rem;">
+  {% if page > 1 %}
+  <a class="pill" href="{{ page_url }}1" aria-label="First page">&laquo; First</a>
+  <a class="pill" href="{{ page_url }}{{ page - 1 }}" rel="prev" aria-label="Previous page">&lsaquo; Previous</a>
+  {% endif %}
+  {% for number in page_links %}
+  {% if number is none %}<span class="muted" aria-hidden="true">…</span>
+  {% else %}<a class="pill mono {{ 'pill-active' if number == page }}" href="{{ page_url }}{{ number }}" aria-label="Page {{ number }} of {{ total_pages }}"{% if number == page %} aria-current="page"{% endif %}>{{ number }}</a>
+  {% endif %}
+  {% endfor %}
+  {% if page < total_pages %}
+  <a class="pill" href="{{ page_url }}{{ page + 1 }}" rel="next" aria-label="Next page">Next &rsaquo;</a>
+  <a class="pill" href="{{ page_url }}{{ total_pages }}" aria-label="Last page">Last &raquo;</a>
+  {% endif %}
+</nav>
 {% endif %}
 
 <div style="height:5rem;"></div>
