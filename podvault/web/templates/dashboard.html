@@ -2,6 +2,8 @@
 {% block title %}Library - PodVault{% endblock %}
 {% block topbar_title %}Library{% endblock %}
 {% block topbar_subtitle %}{{ result.podcasts|length }} podcast(s) · {{ result.total_episode_count }} episode(s){% endblock %}
+{# Not while showing search results: refreshing would ask Apple again #}
+{% block live %}{% if not found %} data-live="jobs"{% endif %}{% endblock %}
 {% block extra_head %}
 <style>
   .health {

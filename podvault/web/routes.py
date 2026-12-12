@@ -24,6 +24,7 @@ from podvault import config, scheduler, services
 from podvault.database import jobs as jobs_db
 from podvault.database.backup import get_backup_dir
 from podvault.database.connection import get_db_connection
+from podvault.download.downloader import transfer_progress
 from podvault.download.extras import saved_extra, saved_extras
 from podvault.services.episodes import SEARCH_MIN_LENGTH
 from podvault.download.utils import AUDIO_MIME_TYPES, TEMPLATE_VARIABLES
@@ -473,8 +474,12 @@ def queue_page(request: Request):
         ]
 
         pct = round((estimate.completed_count / job['total']) * 100) if job['total'] else 0
+        control = get_job_runner().get_control(job['id'])
+        transfer = transfer_progress(control.thread_id) if control else None
         active_downloads.append({
             'job': job,
+            'transfer': transfer,
+            'transfer_pct': min(round(transfer[0] / transfer[1] * 100), 100) if transfer and transfer[1] else None,
             'current_episode': current_episode,
             'estimate': estimate,
             'pct': pct,
@@ -928,16 +933,18 @@ def active_job_status():
     """
     with get_db_connection() as conn:
         jobs = jobs_db.list_jobs_by_status(conn, ['pending', 'running'], limit=1)
-    return JSONResponse(jobs[0] if jobs else None)
+        revision = jobs_db.get_revision(conn)
+    return JSONResponse(jobs[0] if jobs else None, headers={'X-Jobs-Revision': revision})
 
 
 @router.get("/jobs/{job_id}/status")
 def job_status(job_id: str):
     with get_db_connection() as conn:
         job = jobs_db.get_job(conn, job_id)
+        revision = jobs_db.get_revision(conn)
     if not job:
         return JSONResponse({"error": "Job not found"}, status_code=404)
-    return JSONResponse(job)
+    return JSONResponse(job, headers={'X-Jobs-Revision': revision})
 
 
 @router.post("/jobs/{job_id}/cancel")

@@ -72,15 +72,17 @@ def _build_podcast_info(conn: sqlite3.Connection, name: str) -> PodcastInfo:
                    SUM(CASE WHEN status = ? THEN 1 ELSE 0 END),
                    SUM(CASE WHEN status = ? THEN Size ELSE 0 END),
                    SUM(CASE WHEN checksum_status = 'corrupt' THEN 1 ELSE 0 END),
-                   SUM(CASE WHEN in_feed = 0 THEN 1 ELSE 0 END)
+                   SUM(CASE WHEN in_feed = 0 THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN status = ? THEN 1 ELSE 0 END)
             FROM {safe_table_name}
-        """, (config.EPISODE_STATUS_MISSING, config.EPISODE_STATUS_DOWNLOADED))
-        author_raw, missing_count, total_size, corrupt_count, local_only_count = cursor.fetchone()
+        """, (config.EPISODE_STATUS_MISSING, config.EPISODE_STATUS_DOWNLOADED, config.EPISODE_STATUS_DOWNLOADED))
+        author_raw, missing_count, total_size, corrupt_count, local_only_count, downloaded_count = cursor.fetchone()
         info.display_name = author_raw or name
         info.missing_episodes = missing_count or 0
         info.total_size_bytes = total_size or 0
         info.corrupt_episodes = corrupt_count or 0
         info.local_only_episodes = local_only_count or 0
+        info.downloaded_episodes = downloaded_count or 0  # summary's count waits for the end of a bulk download
     except sqlite3.Error:
         info.display_name = info.display_name or name
 
