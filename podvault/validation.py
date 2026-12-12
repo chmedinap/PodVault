@@ -13,6 +13,8 @@ from urllib.parse import urlparse
 from pathlib import Path
 from typing import Tuple, Optional
 
+import requests
+
 from podvault import config
 
 
@@ -21,6 +23,7 @@ MAX_PODCAST_NAME_LENGTH = 100
 MIN_PODCAST_NAME_LENGTH = 1
 MAX_URL_LENGTH = 2048
 MAX_FILE_PATH_LENGTH = 260  # Windows path limit, reasonable for cross-platform
+_NAT64 = ipaddress.ip_network('64:ff9b::/96')
 ALLOWED_URL_SCHEMES = ('http', 'https')
 ALLOWED_PODCAST_NAME_CHARS = re.compile(r'^[a-zA-Z0-9_\-\s\.]+$')
 
@@ -96,8 +99,7 @@ def validate_feed_url(url: str) -> Tuple[bool, Optional[str]]:
 def _is_internal_host(host: str) -> bool:
     """
     Whether `host` is localhost or a loopback/private/link-local/reserved IP.
-    shortcut: literal hosts only — a DNS name that resolves to an internal IP,
-    or a redirect to one, still gets through; resolve and pin the IP if that matters.
+    Only reads the text: what a DNS name resolves to is checked when fetching (`check_external`).
     """
     host = host.lower().rstrip('.')
     if host == 'localhost' or host.endswith('.localhost'):
@@ -110,8 +112,43 @@ def _is_internal_host(host: str) -> bool:
             address = ipaddress.ip_address(host)
         except ValueError:
             return False  # a DNS name
+    return _is_internal_address(address)
+
+
+def _is_internal_address(address) -> bool:
+    if address in _NAT64:  # an IPv4 address as IPv6-only networks see it: judge the IPv4 one
+        address = ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
     return (address.is_private or address.is_loopback or address.is_link_local
             or address.is_reserved or address.is_multicast or address.is_unspecified)
+
+
+def _resolves_to_internal(host: str) -> bool:
+    try:
+        found = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError):
+        return False  # no such name: the request itself will say so
+    return any(_is_internal_address(ipaddress.ip_address(info[4][0].split('%')[0])) for info in found)
+
+
+class BlockedAddress(requests.exceptions.InvalidURL):
+    """A feed-supplied URL (or a redirect) pointing at this machine or the local network."""
+
+
+def check_external(url: str) -> None:
+    """
+    Raise BlockedAddress unless `url` is HTTP(S) and its host is outside this machine and the local
+    network, whether written as an IP or behind a DNS name. PODVAULT_ALLOW_PRIVATE_FEEDS lifts the latter.
+    shortcut: the name is resolved again to connect, so a DNS server that changes its answer in between
+    gets through; connect to the checked IP if that ever matters.
+    """
+    parsed = urlparse(url)
+    if parsed.scheme.lower() not in ALLOWED_URL_SCHEMES:
+        raise BlockedAddress(f"Refusing a non-HTTP address: {url}")
+    host = parsed.hostname or ''
+    if not config.ALLOW_PRIVATE_FEEDS and (_is_internal_host(host) or _resolves_to_internal(host)):
+        raise BlockedAddress(
+            f"Refusing {host}: a local or private network address "
+            "(set PODVAULT_ALLOW_PRIVATE_FEEDS=true to allow your own network)")
 
 
 def validate_podcast_name(name: str) -> Tuple[bool, Optional[str]]:

@@ -1,12 +1,18 @@
 """Cross-site form posts are refused, every response carries the anti-framing headers, and internal feed URLs are refused."""
 
+from unittest.mock import MagicMock
+
 import pytest
+import requests
 from fastapi.testclient import TestClient
 
 from conftest import csrf_data
 
 from podvault import config
-from podvault.validation import validate_feed_url
+from podvault.data import collection
+from podvault.data.collection import fetch_rss
+from podvault.download.downloader import _get_external
+from podvault.validation import BlockedAddress, validate_feed_url
 from podvault.web.app import app
 
 
@@ -64,7 +70,57 @@ def test_internal_feed_urls_allowed_when_opted_in(monkeypatch):
 def test_public_feed_urls_still_pass(monkeypatch):
     monkeypatch.setattr(config, 'ALLOW_PRIVATE_FEEDS', False)
     assert validate_feed_url('https://feeds.example.com/show.xml')[0]
-    assert validate_feed_url('http://nas.local/feed.xml')[0]  # DNS names aren't resolved (see shortcut note)
+    assert validate_feed_url('http://nas.local/feed.xml')[0]  # names are resolved when fetching, below
+
+
+@pytest.mark.parametrize('addresses, refused', [
+    (['93.184.216.34'], False),
+    (['192.168.1.10'], True),
+    (['93.184.216.34', '127.0.0.1'], True),   # one internal address is enough
+    (['fe80::1%en0'], True),
+    (['64:ff9b::5db8:d822'], False),          # a public IPv4 address seen from an IPv6-only network
+    (['64:ff9b::c0a8:10a'], True),            # 192.168.1.10 the same way
+])
+def test_names_that_resolve_to_internal_addresses_are_not_fetched(addresses, refused, monkeypatch):
+    monkeypatch.undo()  # conftest switches the lookup off
+    monkeypatch.setattr(config, 'ALLOW_PRIVATE_FEEDS', False)
+    monkeypatch.setattr('socket.getaddrinfo', lambda *a, **k: [(0, 0, 0, '', (ip, 0)) for ip in addresses])
+    get = MagicMock(return_value=MagicMock(is_redirect=False, content=b'<rss/>'))
+    monkeypatch.setattr('requests.get', get)
+
+    for fetch in (lambda: fetch_rss('https://sneaky.example.com/feed.xml'),
+                  lambda: _get_external('https://sneaky.example.com/ep.mp3')):
+        get.reset_mock()
+        try:
+            fetch()
+        except BlockedAddress:
+            pass
+        assert get.called != refused
+        collection._rss_cache.clear()
+
+    if refused:
+        assert 'PODVAULT_ALLOW_PRIVATE_FEEDS' in fetch_rss('https://sneaky.example.com/feed.xml')[1]
+        monkeypatch.setattr(config, 'ALLOW_PRIVATE_FEEDS', True)
+        assert fetch_rss('https://sneaky.example.com/feed.xml')[0] == b'<rss/>'
+        collection._rss_cache.clear()
+
+
+def test_a_feed_redirect_to_an_internal_address_is_not_followed(monkeypatch):
+    monkeypatch.setattr(config, 'ALLOW_PRIVATE_FEEDS', False)
+    asked = []
+
+    def send(self, request, **kwargs):  # every real request ends up here
+        asked.append(request.url)
+        response = requests.Response()
+        response.status_code, response.url, response.request = 302, request.url, request
+        response.headers['Location'] = '/moved' if len(asked) == 1 else 'http://192.168.1.1/admin'
+        response.raw = MagicMock()
+        return response
+
+    monkeypatch.setattr('requests.adapters.HTTPAdapter.send', send)
+    content, error = fetch_rss('https://feeds.example.com/show.xml')
+    assert content is None and '192.168.1.1' in error
+    assert asked == ['https://feeds.example.com/show.xml', 'https://feeds.example.com/moved']
 
 
 # --- Allowed hosts (DNS rebinding) ---

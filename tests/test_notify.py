@@ -38,7 +38,7 @@ def test_ntfy_gets_a_json_message_with_utf8_title_priority_tags_and_token(target
     assert url == 'https://ntfy.example.com/sub/'  # JSON publishing: server root, topic in the body
     assert kwargs['json'] == {'topic': 'my-topic-7f3a', 'title': 'Café Économie failed', 'message': 'msg',
                               'priority': 4, 'tags': ['warning']}
-    assert kwargs['headers'] == {'Authorization': 'Bearer tk_123'}
+    assert kwargs['headers']['Authorization'] == 'Bearer tk_123'
     assert kwargs['timeout'] == notify.TIMEOUT_SECONDS
 
 

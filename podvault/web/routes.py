@@ -12,9 +12,10 @@ and renaming an episode are local, fast operations, so they just run
 inline and redirect back with a status message.
 """
 
-from datetime import datetime, timedelta, timezone
+import math
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
@@ -24,6 +25,7 @@ from podvault import config, scheduler, services
 from podvault.database import jobs as jobs_db
 from podvault.database.backup import get_backup_dir
 from podvault.database.connection import get_db_connection
+from podvault.database.scheduling import next_check_at
 from podvault.download.extras import saved_extra, saved_extras
 from podvault.services.episodes import SEARCH_MIN_LENGTH
 from podvault.download.utils import AUDIO_MIME_TYPES, TEMPLATE_VARIABLES
@@ -85,24 +87,18 @@ def _relative_time(iso_timestamp: Optional[str]) -> str:
     return f"{int(hours / 24)}d ago"
 
 
-def _next_check_label(last_checked_at: Optional[str], interval_hours: Optional[int]) -> str:
+def _next_check_label(podcast_name: str, last_checked_at: Optional[str], interval_hours: Optional[int]) -> str:
     if not interval_hours:
         return 'off'
-    if not last_checked_at:
-        return 'now'
-    try:
-        last_checked = datetime.fromisoformat(last_checked_at)
-        if last_checked.tzinfo is None:
-            last_checked = last_checked.replace(tzinfo=timezone.utc)
-    except ValueError:
-        return 'now'
-
-    remaining = (last_checked + timedelta(hours=interval_hours) - datetime.now(timezone.utc)).total_seconds()
+    due_at = next_check_at(podcast_name, last_checked_at, interval_hours)
+    remaining = (due_at - datetime.now(timezone.utc)).total_seconds() if due_at else 0
     if remaining <= 0:
         return 'now'
+    if remaining < 3600:
+        return f"in {max(int(remaining / 60), 1)} min"
     hours = remaining / 3600
     if hours < 24:
-        return f"in {max(int(hours), 1)}h"
+        return f"in {int(hours)}h"
     return f"in {int(hours / 24)}d"
 
 
@@ -369,19 +365,45 @@ def search_page(request: Request, q: Optional[str] = None):
     })
 
 
+# Schedule columns and how each sorts. "off" goes after every interval, as if it were an endless one.
+SCHEDULE_SORTS = {
+    'podcast': lambda s: (s.display_name or s.podcast_name).casefold(),
+    'interval': lambda s: s.interval_hours or math.inf,
+    'auto': lambda s: not s.auto_download,
+    'last': lambda s: s.last_checked_at or '',
+    'next': lambda s: _next_check_timestamp(s),
+}
+
+
+def _next_check_timestamp(schedule) -> float:
+    if not schedule.interval_hours:
+        return math.inf
+    due_at = next_check_at(schedule.podcast_name, schedule.last_checked_at, schedule.interval_hours)
+    return due_at.timestamp() if due_at else 0
+
+
 @router.get("/schedule", response_class=HTMLResponse)
-def schedule_page(request: Request, msg: Optional[str] = None, ok: Optional[str] = None):
-    schedules = services.list_schedules()
+def schedule_page(
+    request: Request, sort: str = 'podcast', desc: bool = False,
+    msg: Optional[str] = None, ok: Optional[str] = None,
+):
+    sort = sort if sort in SCHEDULE_SORTS else 'podcast'
+    # By name first: the second sort keeps that order among equals
+    schedules = sorted(services.list_schedules(), key=SCHEDULE_SORTS['podcast'])
+    schedules.sort(key=SCHEDULE_SORTS[sort], reverse=desc)
     rows = [
         {
             'schedule': s,
             'last_checked_label': _relative_time(s.last_checked_at),
-            'next_check_label': _next_check_label(s.last_checked_at, s.interval_hours),
+            'next_check_label': _next_check_label(s.podcast_name, s.last_checked_at, s.interval_hours),
         }
         for s in schedules
     ]
     return templates.TemplateResponse(request, "schedule.html", {
         "rows": rows,
+        "sort": sort,
+        "desc": desc,
+        "return_to": f"/schedule?sort={sort}&desc={int(desc)}",
         "interval_choices": INTERVAL_CHOICES_HOURS,
         "scheduler_running": scheduler.is_running(),
         "poll_interval_seconds": config.SCHEDULER_POLL_INTERVAL_SECONDS,
@@ -389,6 +411,30 @@ def schedule_page(request: Request, msg: Optional[str] = None, ok: Optional[str]
         "msg": msg,
         "ok": ok == '1',
     })
+
+
+@router.post("/schedule/bulk")
+def bulk_update_schedule(
+    podcast: List[str] = Form([]), interval_hours: Optional[int] = Form(None),
+    auto_download: Optional[bool] = Form(None), return_to: Optional[str] = Form(None),
+):
+    """Set the interval (0 = off), auto-download, or both on several podcasts; whatever is left empty stays as it is."""
+    target = _safe_redirect_target(return_to, "/schedule")
+    if not podcast:
+        return _redirect_with_message(target, "Select at least one podcast first.", ok=False)
+    if interval_hours is None and auto_download is None:
+        return _redirect_with_message(target, "Choose an interval or an auto-download setting to apply.", ok=False)
+
+    for name in podcast:
+        current = services.get_podcast_schedule(name)
+        result = services.set_podcast_schedule(
+            name,
+            current.interval_hours if interval_hours is None else (interval_hours or None),
+            current.auto_download if auto_download is None else auto_download,
+        )
+        if result.error:
+            return _redirect_with_message(target, result.error, ok=False)
+    return _redirect_with_message(target, f"Schedule updated for {len(podcast)} podcast(s)", ok=True)
 
 
 ACTIVITY_FILTERS = ('All', 'Downloads', 'Syncs', 'Verify', 'Errors')

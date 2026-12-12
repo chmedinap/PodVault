@@ -93,6 +93,17 @@ def test_download_saves_transcripts_and_chapters_next_to_the_audio(isolated_env)
     assert Path(f'{base}.chapters.json').exists()
 
 
+def test_download_latest_archives_the_same_files_as_any_other_download(isolated_env):
+    feed = rss('<podcast:transcript url="https://ex.com/a.vtt" type="text/vtt"/>')
+    with patch('podvault.data.collection.requests.get', return_value=MagicMock(status_code=200, content=feed)), \
+         patch('podvault.download.downloader._download_with_retry', side_effect=fake_fetch):
+        name = services.add_feed(URL).feeds[0].podcast_name
+        assert services.download_last(name).success
+    saved = Path(services.get_episode(name, 'e1').saved_path)
+    assert '<guid>e1</guid>' in saved.with_suffix('.xml').read_text()
+    assert saved.with_suffix('.transcript.vtt').exists()
+
+
 def test_a_failing_transcript_does_not_fail_the_episode(isolated_env):
     saved, _, _ = _add_and_download(rss('<podcast:transcript url="https://broken.example.com/e1.vtt" type="text/vtt"/>'))
     assert saved.exists()

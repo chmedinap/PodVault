@@ -527,7 +527,7 @@ Examples:
     # Schedule command
     schedule_parser = subparsers.add_parser('schedule', help="Show or update a podcast's auto-refresh schedule")
     schedule_parser.add_argument('podcast', help='Podcast name')
-    schedule_parser.add_argument('--interval-hours', type=int, help='Hours between automatic feed checks (e.g. 6, 12, 24, 168)')
+    schedule_parser.add_argument('--interval-hours', type=int, help='Hours between automatic feed checks (e.g. 1, 6, 12, 24, 168)')
     schedule_parser.add_argument('--disable', action='store_true', help='Disable automatic feed checks for this podcast')
     auto_download_group = schedule_parser.add_mutually_exclusive_group()
     auto_download_group.add_argument(

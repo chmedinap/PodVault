@@ -68,12 +68,7 @@
         <span class="muted" style="font-size:12.5px;">Download new episodes automatically</span>
       </label>
       <div class="row" style="gap:6px; margin-bottom:12px;">
-        <input class="pill-radio" type="radio" name="interval_hours" id="iv-0" value="0" {{ 'checked' if not schedule.interval_hours else '' }}>
-        <label class="pill-radio-label" for="iv-0">off</label>
-        {% for hours in interval_choices %}
-        <input class="pill-radio" type="radio" name="interval_hours" id="iv-{{ hours }}" value="{{ hours }}" {{ 'checked' if schedule.interval_hours == hours else '' }}>
-        <label class="pill-radio-label" for="iv-{{ hours }}">{{ '7d' if hours == 168 else hours ~ 'h' }}</label>
-        {% endfor %}
+        {% with current = schedule.interval_hours, id_prefix = 'iv' %}{% include "_interval_choices.html" %}{% endwith %}
       </div>
       <button type="submit" class="secondary btn-sm" style="width:100%; justify-content:center;">Save</button>
     </form>
