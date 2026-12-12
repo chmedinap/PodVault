@@ -12,7 +12,7 @@ import pandas as pd
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional, Tuple
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin
 from tqdm import tqdm
 from podvault import config
 from podvault.config import EPISODE_STATUS_NOT_DOWNLOADED, EPISODE_STATUS_DOWNLOADED, EPISODE_STATUS_MISSING
@@ -27,7 +27,7 @@ from podvault.database.transactions import (
     TransactionError
 )
 from podvault.download.extras import episode_extras
-from podvault.validation import _is_internal_host, validate_feed_url
+from podvault.validation import BlockedAddress, check_external, validate_feed_url
 from podvault.download.utils import (
     build_episode_base_filename,
     build_episode_folder_path,
@@ -111,32 +111,16 @@ def _commit_batch_updates(
 MAX_REDIRECTS = 10
 
 
-class BlockedAddress(requests.exceptions.InvalidURL):
-    """A feed-supplied URL (or a redirect) pointing at this machine or the local network."""
-
-
-def _check_external(url: str) -> None:
-    parsed = urlparse(url)
-    if parsed.scheme.lower() not in ('http', 'https'):
-        raise BlockedAddress(f"Refusing a non-HTTP address: {url}")
-    if not config.ALLOW_PRIVATE_FEEDS and _is_internal_host(parsed.hostname or ''):
-        raise BlockedAddress(
-            f"Refusing {parsed.hostname}: a local or private network address "
-            "(set PODVAULT_ALLOW_PRIVATE_FEEDS=true to allow your own network)")
-
-
 def _get_external(url: str, **kwargs) -> requests.Response:
     """
     `requests.get` for URLs that come from a feed (audio, covers, transcripts):
     follows redirects itself so every hop is checked, and refuses localhost and
     private IPs unless PODVAULT_ALLOW_PRIVATE_FEEDS is set. Otherwise a feed could
     make PodVault fetch from your own network (SSRF).
-    shortcut: literal hosts only, like validate_feed_url; a DNS name that resolves to a
-    private IP still gets through (resolve and pin the IP if that ever matters).
     """
     for _ in range(MAX_REDIRECTS + 1):
-        _check_external(url)
-        response = requests.get(url, allow_redirects=False, **kwargs)
+        check_external(url)
+        response = requests.get(url, allow_redirects=False, headers={'User-Agent': config.USER_AGENT}, **kwargs)
         if not response.is_redirect:
             return response
         location = response.headers.get('Location', '')
@@ -833,154 +817,22 @@ def download_last_episode(
     Returns:
     True if download successful, False otherwise
     """
-    if downloads_folder is None:
-        downloads_folder = config.DOWNLOADS_FOLDER
-    
-    # Get all episodes and download only the first one
-    try:
-        Path(downloads_folder).mkdir(exist_ok=True)
-    except OSError as e:
-        logger.error(f"Failed to create downloads folder '{downloads_folder}': {e}")
-        logger.debug(traceback.format_exc())
-        print(f"Error: Failed to create downloads folder: {e}")
-        return False
-    
     if not table_exists(conn, podcast_name):
         print(f"Table '{podcast_name}' does not exist in database.")
         return False
 
-    # Ensure the download columns (including custom_title) exist in the table
-    add_download_columns_to_table(conn, podcast_name)
-
-    naming_settings = get_app_settings(conn)
-    folder_template = naming_settings['folder_template']
-    filename_template = naming_settings['filename_template']
-
-    cursor = conn.cursor()
     safe_table_name = validate_and_quote_table_name(podcast_name)
-    cursor.execute(f"""
-        SELECT title, link_direct, published, id, episode_number, custom_title, season_number
+    candidates = newest_first(conn.execute(f"""
+        SELECT id, published
         FROM {safe_table_name}
         WHERE status IN (?, ?)
-    """, (EPISODE_STATUS_NOT_DOWNLOADED, EPISODE_STATUS_MISSING))
+    """, (EPISODE_STATUS_NOT_DOWNLOADED, EPISODE_STATUS_MISSING)).fetchall(), lambda row: row[1])
 
-    candidates = newest_first(cursor.fetchall(), lambda row: row[2])
-    episode = candidates[0] if candidates else None
-
-    if not episode:
+    if not candidates:
         print(f"No episodes to download for '{podcast_name}'. All episodes may already be downloaded.")
         return False
 
-    episode_title, episode_url, published_date, episode_id, episode_number, custom_title, season_number = episode
-
-    if not episode_url:
-        print(f"No download URL found for episode '{episode_title}'.")
-        return False
-
-    # Parse and format the date using helper function
-    episode_date = parse_episode_date(conn, podcast_name, episode_id, published_date)
-
-    effective_title = get_effective_title(episode_title, custom_title)
-    safe_episode_title = sanitize_filename(effective_title)
-    try:
-        podcast_folder = build_episode_folder_path(
-            downloads_folder, podcast_name, episode_date, episode_number, season_number,
-            safe_episode_title, folder_template=folder_template,
-        )
-        podcast_folder.mkdir(parents=True, exist_ok=True)
-    except (ValueError, OSError) as e:
-        logger.error(f"Failed to create folder for episode '{episode_title}': {e}")
-        logger.debug(traceback.format_exc())
-        print(f"Error creating folder: {e}")
-        return False
-
-    try:
-        base_filename = build_episode_base_filename(
-            podcast_name, episode_date, episode_number, season_number,
-            safe_episode_title, filename_template=filename_template,
-        )
-    except ValueError as e:
-        logger.error(f"Invalid filename template for episode '{episode_title}': {e}")
-        print(f"Error building filename: {e}")
-        return False
-    file_path = episode_audio_path(podcast_folder, base_filename, episode_url)
-    
-    if file_path.exists():
-        print(f"File already exists: {file_path}")
-        # Update ID3 tags even if file already exists (in case metadata changed)
-        try:
-            if update_episode_id3_tags_from_db(conn, podcast_name, episode_id, file_path, podcast_folder):
-                print(f"  🏷️  ID3 tags updated")
-        except Exception as e:
-            logger.debug(f"Error updating ID3 tags for existing file: {e}")
-        # Use transaction context manager for safe transaction handling
-        try:
-            with transaction(conn, autocommit=True) as cursor:
-                cursor.executemany(
-                    f"UPDATE {safe_table_name} SET status = ? WHERE id = ?",
-                    [(EPISODE_STATUS_DOWNLOADED, episode_id)]
-                )
-            
-            update_download_info(conn, podcast_name, episode_id, file_path)
-            update_summary(conn, podcast_name)
-            return True
-        except (TransactionError, sqlite3.Error) as e:
-            logger.error(f"Database error updating existing episode: {e}")
-            safe_rollback(conn)
-            return False
-    
-    try:
-        print(f"Downloading: {episode_title}")
-        _download_with_retry(episode_url, file_path)
-        print(f"Downloaded successfully: {file_path}")
-        
-        # Update ID3 tags with episode metadata from database
-        try:
-            if update_episode_id3_tags_from_db(conn, podcast_name, episode_id, file_path, podcast_folder):
-                print(f"  🏷️  ID3 tags updated successfully")
-        except Exception as e:
-            logger.warning(f"Error updating ID3 tags: {e}")
-            logger.debug(traceback.format_exc())
-        
-        try:
-            # Use transaction context manager for safe transaction handling
-            with transaction(conn, autocommit=True) as cursor:
-                # Use executemany() for consistency (even though it's just one update)
-                cursor.executemany(
-                    f"UPDATE {safe_table_name} SET status = ? WHERE id = ?",
-                    [(EPISODE_STATUS_DOWNLOADED, episode_id)]
-                )
-            
-            # Update download info and summary (these may have their own transactions).
-            # This file was just downloaded, so hash it now for the integrity baseline.
-            update_download_info(conn, podcast_name, episode_id, file_path, checksum=compute_checksum(file_path))
-            update_summary(conn, podcast_name)
-        except (TransactionError, sqlite3.Error) as db_error:
-            logger.error(f"Database error updating episode {episode_id}: {db_error}")
-            logger.debug(traceback.format_exc())
-            safe_rollback(conn)
-            return False
-            
-        return True
-        
-    except requests.RequestException as e:
-        print(f"Network error downloading episode: {e}")
-        logger.error(f"Network error downloading episode '{episode_title}': {e}")
-        logger.debug(traceback.format_exc())
-        return False
-        
-    except OSError as e:
-        print(f"File system error downloading episode: {e}")
-        logger.error(f"File system error downloading episode '{episode_title}': {e}")
-        logger.debug(traceback.format_exc())
-        return False
-        
-    except sqlite3.Error as e:
-        print(f"Database error: {e}")
-        logger.error(f"Database error processing episode '{episode_title}': {e}")
-        logger.debug(traceback.format_exc())
-        safe_rollback(conn)
-        return False
+    return download_one_episode(conn, podcast_name, candidates[0][0], downloads_folder)
 
 
 def download_one_episode(

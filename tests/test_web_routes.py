@@ -984,3 +984,94 @@ def test_the_floating_notice_has_no_cancel_and_activity_stops_jobs_instead(isola
         jobs_db.create_job(conn, 'check-1', 'integrity_check')
     html = client.get('/activity').text
     assert 'action="/jobs/check-1/cancel"' in html and 'action="/jobs/sync-1/cancel"' not in html
+
+
+def test_page_links_show_the_ends_and_the_pages_around_the_current_one():
+    from podvault.web.routes import _page_links
+    assert _page_links(1, 3) == [1, 2, 3]
+    assert _page_links(1, 18) == [1, 2, 3, None, 18]
+    assert _page_links(9, 18) == [1, None, 7, 8, 9, 10, 11, None, 18]
+    assert _page_links(18, 18) == [1, None, 16, 17, 18]
+
+
+def test_podcast_pages_link_to_first_last_and_numbers_keeping_the_filter(isolated_env, feed_df_factory):
+    import re
+    episodes = [{'id': f'ep-{i}', 'title': f'Episode {i}', 'published': '2024-01-01'} for i in range(1, 152)]  # 4 pages
+    with patch('podvault.services.feeds.collect_data', return_value=feed_df_factory(episodes=episodes)):
+        services.add_feed('https://example.com/test_podcast.xml')
+
+    def links(page):
+        html = TestClient(app).get(f'/podcasts/test_podcast?page={page}&ep_filter=Pending').text
+        assert re.findall(r'aria-label="Page (\d+) of 4" aria-current="page"', html) == [str(page)]
+        return {label: target for target, label in
+                re.findall(r'href="/podcasts/test_podcast\?ep_filter=Pending&(?:amp;)?page=(\d+)"[^>]*aria-label="([^"]+)"', html)}
+
+    assert links(2) == {'First page': '1', 'Previous page': '1', 'Next page': '3', 'Last page': '4',
+                        **{f'Page {n} of 4': str(n) for n in range(1, 5)}}
+    assert 'First page' not in links(1) and 'Last page' not in links(4)
+
+
+def test_interval_set_from_the_cli_shows_as_the_checked_choice(isolated_env, feed_df_factory):
+    """Without a checked interval the form can't be submitted, so auto-download couldn't be changed (issue #5)."""
+    import re
+    with patch('podvault.services.feeds.collect_data', return_value=feed_df_factory()):
+        services.add_feed('https://example.com/test_podcast.xml')
+    client = TestClient(app)
+
+    for hours, label in ((3, '3h (custom)'), (1, '1h')):
+        services.set_podcast_schedule('test_podcast', interval_hours=hours, auto_download=False)
+        for url in ('/schedule', '/podcasts/test_podcast'):
+            html = client.get(url).text
+            checked = re.findall(r'name="interval_hours" id="([^"]+)" value="(\d+)" checked', html)
+            assert [value for _, value in checked] == [str(hours)], url
+            assert f'for="{checked[0][0]}"' in html and f'>{label}</label>' in html
+            assert ('(custom)' in html) == (hours == 3)
+
+
+def _schedule_library(feed_df_factory):
+    from podvault.database.scheduling import mark_checked
+    for name, hours, auto in (('b_show', 24, False), ('a_show', None, True), ('c_show', 3, True)):
+        df = feed_df_factory(podcast_name=name)
+        with patch('podvault.services.feeds.collect_data', return_value=df):
+            services.add_feed(f'https://example.com/{name}.xml')
+        services.set_podcast_schedule(name, interval_hours=hours, auto_download=auto)
+    with get_db_connection() as conn:
+        mark_checked(conn, 'c_show')
+
+
+def test_schedule_sorts_by_every_column(isolated_env, feed_df_factory):
+    import re
+    _schedule_library(feed_df_factory)
+
+    def order(query):
+        html = TestClient(app).get(f'/schedule{query}').text
+        return [name[0] for name in re.findall(r'class="bulk-pick" name="podcast" value="(\w+)"', html)]
+
+    assert order('') == order('?sort=nonsense') == ['a', 'b', 'c']
+    assert order('?sort=podcast&desc=1') == ['c', 'b', 'a']
+    assert order('?sort=interval') == ['c', 'b', 'a']         # 3h, 24h, off
+    assert order('?sort=interval&desc=1') == ['a', 'b', 'c']
+    assert order('?sort=auto') == ['a', 'c', 'b']             # on first; by name among equals
+    assert order('?sort=last') == ['a', 'b', 'c']             # never checked first
+    assert order('?sort=next') == ['b', 'c', 'a']             # due now, in 3h, off
+    html = TestClient(app).get('/schedule?sort=next&desc=1').text
+    assert 'value="/schedule?sort=next&amp;desc=1"' in html   # changing a row comes back to the same order
+
+
+def test_bulk_schedule_changes_only_what_was_chosen_on_the_selected_podcasts(isolated_env, feed_df_factory):
+    _schedule_library(feed_df_factory)
+    client = TestClient(app, follow_redirects=False)
+
+    def apply(**data):
+        resp = client.post('/schedule/bulk', data=csrf_data(client, {
+            'interval_hours': '', 'auto_download': '', 'return_to': '/schedule?sort=next&desc=0', **data}))
+        assert resp.status_code == 303 and resp.headers['location'].startswith('/schedule?sort=next&desc=0&msg=')
+        return (parse_qs(urlparse(resp.headers['location']).query)['ok'] == ['1'],
+                {s.podcast_name[0]: (s.interval_hours, s.auto_download) for s in services.list_schedules()})
+
+    before = {'a': (None, True), 'b': (24, False), 'c': (3, True)}
+    assert apply(interval_hours='6') == (False, before)                      # nothing selected
+    assert apply(podcast=['a_show', 'b_show']) == (False, before)            # nothing to change
+    assert apply(podcast=['a_show', 'b_show'], interval_hours='6') == (True, {'a': (6, True), 'b': (6, False), 'c': (3, True)})
+    assert apply(podcast=['b_show', 'c_show'], auto_download='false') == (True, {'a': (6, True), 'b': (6, False), 'c': (3, False)})
+    assert apply(podcast=['a_show'], interval_hours='0') == (True, {'a': (None, True), 'b': (6, False), 'c': (3, False)})
