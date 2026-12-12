@@ -20,16 +20,41 @@
 {% if not rows %}
 <div class="card"><p class="muted" style="margin:0;">No podcasts yet.</p></div>
 {% else %}
+<form id="bulk-edit" class="row demo-hide" method="post" action="/schedule/bulk" style="margin-bottom:14px;">{{ csrf_field() }}
+  <input type="hidden" name="return_to" value="{{ return_to }}">
+  <span id="bulk-count" role="status" style="font-size:13px; font-weight:600; margin-right:6px;"></span>
+  <select name="interval_hours" aria-label="Interval for the selected podcasts">
+    <option value="">Interval: no change</option>
+    <option value="0">off</option>
+    {% for hours in interval_choices %}<option value="{{ hours }}">every {{ '7d' if hours == 168 else hours ~ 'h' }}</option>
+    {% endfor %}
+  </select>
+  <select name="auto_download" aria-label="Auto-download for the selected podcasts">
+    <option value="">Auto-download: no change</option>
+    <option value="true">on</option>
+    <option value="false">off</option>
+  </select>
+  <button type="submit" class="btn-sm">Apply</button>
+</form>
+
 <div style="border:1px solid var(--border); border-radius:12px; overflow:hidden;">
   <div class="sched-grid sched-head" style="padding:11px 16px; background:var(--panel-2); font-size:12px; letter-spacing:0.06em; text-transform:uppercase; color:var(--dim); font-weight:600;">
-    <div>Podcast</div><div>Interval</div><div>Auto</div><div>Last check</div><div>Next check</div>
+    <label class="sched-pick demo-hide"><input type="checkbox" id="bulk-all" aria-label="Select every podcast"></label>
+    {% for key, label in (('podcast', 'Podcast'), ('interval', 'Interval'), ('auto', 'Auto'), ('last', 'Last check'), ('next', 'Next check')) %}
+    {% set current = sort == key %}
+    <div style="grid-area:{{ key }};"><a href="/schedule?sort={{ key }}{{ '&desc=1' if current and not desc }}" {{ 'aria-current=true' if current }}
+      >{{ label }}{% if current %} <span aria-hidden="true">{{ '↓' if desc else '↑' }}</span><span class="visually-hidden">(sorted {{ 'descending' if desc else 'ascending' }})</span>{% endif %}</a></div>
+    {% endfor %}
   </div>
 
   {% for row in rows %}
   {% set s = row.schedule %}
   <form class="schedule-row-form" method="post" action="/podcasts/{{ s.podcast_name }}/schedule">{{ csrf_field() }}
-    <input type="hidden" name="return_to" value="/schedule">
+    <input type="hidden" name="return_to" value="{{ return_to }}">
     <div class="sched-grid">
+      <label class="sched-pick demo-hide">
+        <input type="checkbox" class="bulk-pick" name="podcast" value="{{ s.podcast_name }}" form="bulk-edit" aria-label="Select {{ s.display_name or s.podcast_name }}">
+      </label>
       <a href="/podcasts/{{ s.podcast_name }}" class="sched-podcast" style="display:flex; align-items:center; gap:11px; min-width:0; color:inherit;">
         <div class="cover-placeholder" style="position:relative; overflow:hidden; width:34px; height:34px; flex-shrink:0; border-radius:8px; background:{{ cover_gradient(s.podcast_name) }};">
           {% if s.podcast_image_url %}<img src="{{ s.podcast_image_url }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" data-hide-broken>{% endif %}
@@ -62,9 +87,29 @@
 
 <script nonce="{{ csp_nonce() }}">
 document.querySelectorAll('.schedule-row-form').forEach(function (form) {
-  form.querySelectorAll('input[type=radio], input[type=checkbox]').forEach(function (input) {
+  form.querySelectorAll('[name=interval_hours], [name=auto_download]').forEach(function (input) {
     input.addEventListener('change', function () { form.submit(); });
   });
 });
+
+// Several at once: the bar above the table applies a setting to every ticked podcast
+(function () {
+  const all = document.getElementById('bulk-all');
+  if (!all) return;  // no podcasts yet
+  const picks = Array.from(document.querySelectorAll('.bulk-pick'));
+  function update() {
+    const count = picks.filter(function (pick) { return pick.checked; }).length;
+    document.querySelectorAll('#bulk-edit select, #bulk-edit button').forEach(function (control) { control.disabled = !count; });
+    document.getElementById('bulk-count').textContent = count ? count + ' selected' : 'Select podcasts to change several at once';
+    all.checked = count === picks.length;
+    all.indeterminate = count > 0 && count < picks.length;
+  }
+  picks.forEach(function (pick) { pick.addEventListener('change', update); });
+  all.addEventListener('change', function () {
+    picks.forEach(function (pick) { pick.checked = all.checked; });
+    update();
+  });
+  window.addEventListener('pageshow', update);  // going back keeps the ticks
+})();
 </script>
 {% endblock %}
