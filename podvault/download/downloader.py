@@ -12,7 +12,7 @@ import pandas as pd
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional, Tuple
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin
 from tqdm import tqdm
 from podvault import config
 from podvault.config import EPISODE_STATUS_NOT_DOWNLOADED, EPISODE_STATUS_DOWNLOADED, EPISODE_STATUS_MISSING
@@ -27,7 +27,7 @@ from podvault.database.transactions import (
     TransactionError
 )
 from podvault.download.extras import episode_extras
-from podvault.validation import _is_internal_host, validate_feed_url
+from podvault.validation import BlockedAddress, check_external, validate_feed_url
 from podvault.download.utils import (
     build_episode_base_filename,
     build_episode_folder_path,
@@ -111,31 +111,15 @@ def _commit_batch_updates(
 MAX_REDIRECTS = 10
 
 
-class BlockedAddress(requests.exceptions.InvalidURL):
-    """A feed-supplied URL (or a redirect) pointing at this machine or the local network."""
-
-
-def _check_external(url: str) -> None:
-    parsed = urlparse(url)
-    if parsed.scheme.lower() not in ('http', 'https'):
-        raise BlockedAddress(f"Refusing a non-HTTP address: {url}")
-    if not config.ALLOW_PRIVATE_FEEDS and _is_internal_host(parsed.hostname or ''):
-        raise BlockedAddress(
-            f"Refusing {parsed.hostname}: a local or private network address "
-            "(set PODVAULT_ALLOW_PRIVATE_FEEDS=true to allow your own network)")
-
-
 def _get_external(url: str, **kwargs) -> requests.Response:
     """
     `requests.get` for URLs that come from a feed (audio, covers, transcripts):
     follows redirects itself so every hop is checked, and refuses localhost and
     private IPs unless PODVAULT_ALLOW_PRIVATE_FEEDS is set. Otherwise a feed could
     make PodVault fetch from your own network (SSRF).
-    shortcut: literal hosts only, like validate_feed_url; a DNS name that resolves to a
-    private IP still gets through (resolve and pin the IP if that ever matters).
     """
     for _ in range(MAX_REDIRECTS + 1):
-        _check_external(url)
+        check_external(url)
         response = requests.get(url, allow_redirects=False, headers={'User-Agent': config.USER_AGENT}, **kwargs)
         if not response.is_redirect:
             return response
