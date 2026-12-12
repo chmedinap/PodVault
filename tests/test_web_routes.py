@@ -1021,10 +1021,11 @@ def test_queue_and_library_follow_a_running_download(isolated_env, feed_df_facto
     assert 'this episode' not in client.get('/queue').text
 
 
-def test_only_queue_and_library_refresh_themselves(isolated_env):
+def test_only_queue_library_and_activity_refresh_themselves(isolated_env):
     client = TestClient(app)
     assert client.get('/queue').text.count(' data-live="always"') == 2  # the subtitle and the content
     assert client.get('/').text.count(' data-live="jobs"') == 2
+    assert client.get('/activity').text.count(' data-live="jobs"') == 2  # a stopped job shows as stopped
     assert ' data-live="' not in client.get('/settings').text
     # Search results come from Apple: refreshing must not ask again and again
     with patch('podvault.services.feeds.search_apple_podcasts', return_value=[]):
