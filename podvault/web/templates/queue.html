@@ -2,6 +2,7 @@
 {% block title %}Queue - PodVault{% endblock %}
 {% block topbar_title %}Download queue{% endblock %}
 {% block topbar_subtitle %}{{ active_downloads|length }} running{% if pending_job_count %} · {{ pending_job_count }} waiting{% endif %}{% endblock %}
+{% block live %} data-live="always"{% endblock %}
 {% block content %}
 
 {% if not active_downloads %}
@@ -40,9 +41,13 @@
     <div style="flex:1; min-width:240px; display:flex; flex-direction:column; gap:7px;">
       <div style="font-size:14px; font-weight:600;">{{ d.current_episode.custom_title or d.current_episode.title if d.current_episode else (d.job.message or 'preparing…') }}</div>
       <div class="mono" style="font-size:12px; color:var(--dim);">{{ d.job.podcast_name }} · episode {{ d.estimate.completed_count + 1 }} of {{ d.job.total }}</div>
+      {% if d.transfer %}
+      {% if d.transfer_pct is not none %}<div class="progress" style="height:6px;"><div class="progress-bar" style="width:{{ d.transfer_pct }}%; background:var(--ok);"></div></div>{% endif %}
+      <div class="mono" style="font-size:12px; color:var(--muted);">this episode: {{ d.transfer[0]|filesize }}{% if d.transfer_pct is not none %} of {{ d.transfer[1]|filesize }} · {{ d.transfer_pct }}%{% endif %}</div>
+      {% endif %}
       <div class="progress"><div class="progress-bar" style="width:{{ d.pct }}%;"></div></div>
       <div class="mono row" style="gap:16px; font-size:12px; color:var(--muted); flex-wrap:wrap;">
-        <span>{{ d.pct }}%</span><span>{{ d.speed_label }}</span><span>eta {{ d.eta_label }}</span>
+        <span>all episodes: {{ d.pct }}%</span><span>{{ d.speed_label }}</span><span>eta {{ d.eta_label }}</span>
       </div>
     </div>
     <div class="mono muted" style="font-size:12px; flex-shrink:0;">job {{ d.job.id[:8] }}</div>
@@ -95,12 +100,20 @@
 
 <script nonce="{{ csp_nonce() }}">
 // A folded list stays folded across reloads, in this browser
-document.querySelectorAll('.up-next').forEach(function (list) {
-  const key = 'podvault:queue-folded:' + list.dataset.podcast;
-  try { list.open = !localStorage.getItem(key); } catch (e) { return; }  // storage blocked: always open
-  list.addEventListener('toggle', function () {
-    if (list.open) localStorage.removeItem(key); else localStorage.setItem(key, '1');
-  });
-});
+(function () {
+  function key(list) { return 'podvault:queue-folded:' + list.dataset.podcast; }
+  function restore() {
+    document.querySelectorAll('.up-next').forEach(function (list) {
+      try { list.open = !localStorage.getItem(key(list)); } catch (e) { /* storage blocked: leave it as it is */ }
+    });
+  }
+  restore();
+  document.addEventListener('podvault:refresh', restore);  // a list can now be another podcast's
+  document.addEventListener('toggle', function (event) {   // doesn't bubble: listen while capturing
+    const list = event.target;
+    if (!list.matches('.up-next')) return;
+    try { if (list.open) localStorage.removeItem(key(list)); else localStorage.setItem(key(list), '1'); } catch (e) { /* not remembered */ }
+  }, true);
+})();
 </script>
 {% endblock %}

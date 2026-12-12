@@ -144,6 +144,12 @@ def get_latest_job_by_type(conn: sqlite3.Connection, job_type: str) -> Optional[
     return _row_to_dict(row) if row else None
 
 
+def get_revision(conn: sqlite3.Connection) -> str:
+    """Changes whenever any job is created, progresses or ends: open pages compare it to know when to refresh."""
+    create_jobs_table_if_not_exists(conn)
+    return conn.execute("SELECT MAX(updated_at) FROM jobs").fetchone()[0] or ''
+
+
 def get_queue_totals(conn: sqlite3.Connection) -> Dict[str, int]:
     """
     Rough (estimated) counts for the Library page's "In queue" stat card:

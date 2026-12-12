@@ -6,8 +6,8 @@ add any extra SQLite writes per chunk — everything here is derived after
 the fact from data every other page already reads: the `jobs` table's
 `created_at`/`progress`/`total` columns, and a podcast's average episode
 size (`total_size_bytes / downloaded_episodes`, from `services.podcasts`).
-Real byte-level speed/ETA would need a progress callback threaded through
-the download loop itself; that's explicitly out of scope for v1.
+The only live figure is the current file's bytes, kept in memory by
+`download.downloader.transfer_progress` and shown as it is.
 Anywhere this shows up in the UI, label it "~estimated".
 """
 

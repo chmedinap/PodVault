@@ -441,7 +441,7 @@
       <button type="button" class="sidebar-toggle" id="sidebar-toggle" aria-label="Menu" aria-expanded="false" aria-controls="sidebar">☰</button>
       <div class="topbar-titles">
         <span class="topbar-title">{% block topbar_title %}PodVault{% endblock %}</span>
-        <span class="topbar-subtitle">{% block topbar_subtitle %}{% endblock %}</span>
+        <span class="topbar-subtitle"{{ self.live() }}>{% block topbar_subtitle %}{% endblock %}</span>
       </div>
       <div class="topbar-spacer"></div>
       <form class="topbar-search" action="/search" method="get" role="search">
@@ -451,7 +451,8 @@
       <a href="/#add-podcast" class="btn">+ Add podcast</a>
     </div>
 
-    <div class="main-content">
+    {# data-live: refreshed in place, "jobs" when a job moves on, "always" every 2 s while one is active #}
+    <div class="main-content"{% block live %}{% endblock %}>
       {% if demo() %}
       <div class="card demo-banner" role="note">
         <strong>Read-only demo.</strong> Browse the library, search and play episodes. Adding podcasts,
@@ -763,7 +764,7 @@ playerSeek.addEventListener('change', function () {
     }
     activeJobId = job.id;
     if (job.status === 'success' || job.status === 'failed') {
-      if (lastKnownStatus === 'running' || lastKnownStatus === 'pending') {
+      if (!jobStripDismissed && (lastKnownStatus === 'running' || lastKnownStatus === 'pending')) {
         showToast(
           job.status === 'success' ? (job.message || 'Job finished.') : ('Job failed: ' + (job.error || 'unknown error')),
           job.status === 'success' ? 'ok' : 'err',
@@ -784,10 +785,55 @@ playerSeek.addEventListener('change', function () {
     jobStrip.style.display = 'flex';
   }
 
+  // ---------- live pages (Queue, Library) ----------
+  // Ask for this same page again and copy what changed into it. In place, node by node, so focus,
+  // scroll, half-typed forms and folded lists survive, and images don't flicker.
+  function morph(node, fresh) {
+    if (node.nodeType === Node.TEXT_NODE) { if (node.data !== fresh.data) node.data = fresh.data; return; }
+    // Same image: leave it, it may be hidden because it's broken. Scripts already ran.
+    if (node.nodeType !== Node.ELEMENT_NODE || node.nodeName === 'SCRIPT') return;
+    if (node.nodeName === 'IMG' && node.getAttribute('src') === fresh.getAttribute('src')) return;
+    Array.from(node.attributes).forEach(function (a) { if (a.name !== 'open' && !fresh.hasAttribute(a.name)) node.removeAttribute(a.name); });
+    Array.from(fresh.attributes).forEach(function (a) { if (a.name !== 'open' && node.getAttribute(a.name) !== a.value) node.setAttribute(a.name, a.value); });
+    const old = Array.from(node.childNodes);
+    Array.from(fresh.childNodes).forEach(function (child, i) {
+      if (!old[i]) node.appendChild(document.importNode(child, true));
+      else if (old[i].nodeName !== child.nodeName) old[i].replaceWith(document.importNode(child, true));
+      else morph(old[i], child);
+    });
+    old.slice(fresh.childNodes.length).forEach(function (extra) { extra.remove(); });
+  }
+
+  const liveParts = document.querySelectorAll('[data-live]');
+  let liveRevision = activeJobId ? '' : null;  // a job just started from this page may end before the first poll
+  let refreshing = false;
+  function refreshPage(revision, active) {
+    if (!liveParts.length || refreshing || document.hidden) return;
+    const changed = liveRevision !== null && revision !== liveRevision;
+    if (!changed && !(active && liveParts[0].dataset.live === 'always')) { liveRevision = revision; return; }
+    refreshing = true;
+    fetch(window.location.pathname + window.location.search).then(window.podvaultCheckAuth).then(function (r) {
+      return r.ok && !r.redirected ? r.text() : null;
+    }).then(function (html) {
+      if (html === null) return;
+      const fresh = new DOMParser().parseFromString(html, 'text/html').querySelectorAll('[data-live]');
+      if (fresh.length !== liveParts.length) return;
+      liveParts.forEach(function (part, i) { morph(part, fresh[i]); });
+      liveRevision = revision;
+      document.dispatchEvent(new Event('podvault:refresh'));
+    }).catch(function () {}).finally(function () { refreshing = false; });
+  }
+
   function pollJob() {
-    if (jobStripDismissed) return;
     const url = activeJobId ? '/jobs/' + activeJobId + '/status' : '/jobs/active/status';
-    fetch(url).then(window.podvaultCheckAuth).then(function (r) { return r.ok ? r.json() : null; }).then(renderJob).catch(function () {});
+    fetch(url).then(window.podvaultCheckAuth).then(function (r) {
+      if (!r.ok) { activeJobId = null; return null; }
+      const revision = r.headers.get('X-Jobs-Revision');
+      return r.json().then(function (job) {
+        refreshPage(revision, job && (job.status === 'running' || job.status === 'pending'));
+        return job;
+      });
+    }).then(renderJob).catch(function () {});
   }
 
   jobStripDismiss.addEventListener('click', function () {

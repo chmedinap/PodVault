@@ -85,7 +85,7 @@ DOWNLOADS_FOLDER = _env_str('PODVAULT_DOWNLOADS_FOLDER', 'downloads')
 DEFAULT_DELAY_SECONDS = _env_int('PODVAULT_DEFAULT_DELAY_SECONDS', 5)
 DOWNLOAD_TIMEOUT = _env_int('PODVAULT_DOWNLOAD_TIMEOUT', 30)
 CHUNK_SIZE = 8192
-BATCH_COMMIT_SIZE = 10  # Number of episodes to process before committing transaction
+BATCH_COMMIT_SIZE = 1  # Episodes per commit: 1, so the Library counts each one as soon as it's downloaded
 
 # Scheduler Configuration (per-podcast auto-refresh, only active under `podvault serve`)
 SCHEDULER_POLL_INTERVAL_SECONDS = _env_int('PODVAULT_SCHEDULER_POLL_INTERVAL_SECONDS', 300)

@@ -4,6 +4,7 @@ Main download functions for podcast episodes.
 
 import os
 import sqlite3
+import threading
 import time
 import logging
 import traceback
@@ -11,7 +12,7 @@ import requests
 import pandas as pd
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Optional, Tuple
+from typing import Callable, Dict, Optional, Tuple
 from urllib.parse import urljoin
 from tqdm import tqdm
 from podvault import config
@@ -191,6 +192,15 @@ def _download_image(image_url: str, image_path: Path) -> bool:
         return False
 
 
+# Bytes of the file each thread is downloading right now: {thread id: (done, total)}, total 0 if unknown
+_transfers: Dict[int, Tuple[int, int]] = {}
+
+
+def transfer_progress(thread_id: Optional[int]) -> Optional[Tuple[int, int]]:
+    """(bytes done, bytes in total or 0 if unknown) of the file that thread is downloading, or None."""
+    return _transfers.get(thread_id)
+
+
 def _download_with_retry(episode_url: str, file_path: Path) -> None:
     """
     Download a file with retry logic for transient failures.
@@ -210,6 +220,7 @@ def _download_with_retry(episode_url: str, file_path: Path) -> None:
         _download_to(episode_url, part_path)
         os.replace(part_path, file_path)
     finally:
+        _transfers.pop(threading.get_ident(), None)
         part_path.unlink(missing_ok=True)
 
 
@@ -227,21 +238,18 @@ def _download_to(episode_url: str, file_path: Path) -> None:
             # Get file size from Content-Length header if available
             total_size = int(response.headers.get('Content-Length', 0))
             
-            # Save the file with progress bar
-            with open(file_path, 'wb') as f:
-                if total_size > 0:
-                    # Use tqdm for file download progress if size is known
-                    with tqdm(total=total_size, unit='B', unit_scale=True, unit_divisor=1024, 
-                             desc="  Downloading", leave=False, ncols=80) as file_pbar:
-                        for chunk in response.iter_content(chunk_size=config.CHUNK_SIZE):
-                            if chunk:
-                                f.write(chunk)
-                                file_pbar.update(len(chunk))
-                else:
-                    # No size info, just download without progress bar
-                    for chunk in response.iter_content(chunk_size=config.CHUNK_SIZE):
-                        if chunk:
-                            f.write(chunk)
+            # Save the file, with a progress bar if its size is known
+            done = 0
+            with open(file_path, 'wb') as f, tqdm(
+                total=total_size, unit='B', unit_scale=True, unit_divisor=1024,
+                desc="  Downloading", leave=False, ncols=80, disable=not total_size,
+            ) as file_pbar:
+                for chunk in response.iter_content(chunk_size=config.CHUNK_SIZE):
+                    if chunk:
+                        f.write(chunk)
+                        file_pbar.update(len(chunk))
+                        done += len(chunk)
+                        _transfers[threading.get_ident()] = (done, total_size)
             
             logger.info(f"Successfully downloaded {episode_url} to {file_path}")
             return

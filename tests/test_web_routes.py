@@ -9,7 +9,7 @@ whole app in production.
 import threading
 import time
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlparse
 
 from fastapi.testclient import TestClient
@@ -984,6 +984,52 @@ def test_the_floating_notice_has_no_cancel_and_activity_stops_jobs_instead(isola
         jobs_db.create_job(conn, 'check-1', 'integrity_check')
     html = client.get('/activity').text
     assert 'action="/jobs/check-1/cancel"' in html and 'action="/jobs/sync-1/cancel"' not in html
+
+
+def test_queue_and_library_follow_a_running_download(isolated_env, feed_df_factory):
+    """The pages refresh themselves (issue #7): what they ask for has to be current in the middle of a bulk download."""
+    with patch('podvault.services.feeds.collect_data', return_value=feed_df_factory()):
+        services.add_feed('https://example.com/test_podcast.xml')
+    client = TestClient(app)
+    halfway, go_on = threading.Event(), threading.Event()
+
+    def chunks(chunk_size):
+        yield b'x' * 1024
+        halfway.set()
+        assert go_on.wait(timeout=5)
+        yield b'x' * 3072
+
+    def get(url, **kwargs):
+        body = chunks if 'ep-1' in url else (lambda chunk_size: iter([b'x' * 4096]))  # ep-2 is newer: it goes first
+        return MagicMock(headers={'Content-Length': '4096'}, is_redirect=False, iter_content=body)
+
+    before = client.get('/jobs/active/status').headers['x-jobs-revision']
+    with patch('podvault.download.downloader.requests.get', side_effect=get):
+        job_id = get_job_runner().submit('download_all', services.download_all, 'test_podcast',
+                                         podcast_name='test_podcast', require_confirmation=False)
+        try:
+            assert halfway.wait(timeout=5)
+            queue, library = client.get('/queue').text, client.get('/').text
+            middle = client.get(f'/jobs/{job_id}/status').headers['x-jobs-revision']
+        finally:
+            go_on.set()
+        _poll_job(client, job_id)
+
+    assert 'this episode: 1.0 KB of 4.0 KB · 25%' in queue
+    assert '<span class="mono">1</span> of <span class="mono">2</span> episodes downloaded' in library
+    assert len({before, middle, client.get('/jobs/active/status').headers['x-jobs-revision']}) == 3
+    assert 'this episode' not in client.get('/queue').text
+
+
+def test_only_queue_library_and_activity_refresh_themselves(isolated_env):
+    client = TestClient(app)
+    assert client.get('/queue').text.count(' data-live="always"') == 2  # the subtitle and the content
+    assert client.get('/').text.count(' data-live="jobs"') == 2
+    assert client.get('/activity').text.count(' data-live="jobs"') == 2  # a stopped job shows as stopped
+    assert ' data-live="' not in client.get('/settings').text
+    # Search results come from Apple: refreshing must not ask again and again
+    with patch('podvault.services.feeds.search_apple_podcasts', return_value=[]):
+        assert ' data-live="' not in client.get('/?find=planet').text
 
 
 def test_page_links_show_the_ends_and_the_pages_around_the_current_one():

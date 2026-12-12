@@ -42,6 +42,7 @@ class JobControl:
         self._paused = threading.Event()
         self._skip_ids: Set[str] = set()
         self._lock = threading.Lock()
+        self.thread_id: Optional[int] = None  # the worker running it, once it starts
 
     def cancel(self) -> None:
         self._cancelled.set()
@@ -125,6 +126,7 @@ class JobRunner:
 
     def _run(self, job_id: str, target: Callable[..., Any], args: tuple, kwargs: dict, control: JobControl,
              job_type: str = '', podcast_name: Optional[str] = None) -> None:
+        control.thread_id = threading.get_ident()
         with get_db_connection(self.db_path) as conn:
             jobs_db.mark_job_running(conn, job_id)
 
