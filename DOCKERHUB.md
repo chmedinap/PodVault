@@ -70,6 +70,7 @@ Your data in `/app/data` is untouched, and the database is backed up automatical
 ## Tags
 
 - `latest`: the most recent release
+- `1.10.0`: hourly or custom check intervals; Schedule sorts by column and edits several podcasts at once; the Queue, Library and Activity update on their own; First/Last and page numbers on podcast pages; the floating job notice can be turned off; a `PodVault/<version>` User-Agent (`PODVAULT_USER_AGENT` changes it); feeds on your own network by name need `PODVAULT_ALLOW_PRIVATE_FEEDS=true`
 - `1.9.0`: each episode's XML file describes that episode (check old ones in Storage → Episode XML or with `podvault check-xml`); downloads no longer hold up adding podcasts; `migrate-layout` applies the filename template; the Queue keeps showing what's next
 - `1.8.1`: a Content-Security-Policy, so scripts that a proxy or an attack slips into a page don't run
 - `1.8.0`: podcasts whose feed has no episode IDs (LibriVox and others) archive each episode on its own; such episodes downloaded before go back to *not downloaded* after updating (the files stay)
