@@ -62,7 +62,9 @@ def _send_ntfy(event: str, title: str, message: str, priority: str) -> None:
     # JSON publishing goes to the server root with the topic in the body (headers can't carry UTF-8 titles)
     parts = urlsplit(config.NTFY_URL)
     base_path, _, topic = parts.path.rstrip('/').rpartition('/')
-    headers = {'Authorization': f'Bearer {config.NTFY_TOKEN}'} if config.NTFY_TOKEN else {}
+    headers = {'User-Agent': config.USER_AGENT}
+    if config.NTFY_TOKEN:
+        headers['Authorization'] = f'Bearer {config.NTFY_TOKEN}'
     response = requests.post(
         urlunsplit((parts.scheme, parts.netloc, base_path + '/', '', '')),
         json={'topic': topic, 'title': title, 'message': message,
@@ -76,7 +78,7 @@ def _send_webhook(event: str, title: str, message: str, podcast: Optional[str]) 
     response = requests.post(
         config.WEBHOOK_URL,
         json={'app': 'PodVault', 'event': event, 'title': title, 'message': message, 'podcast': podcast},
-        timeout=TIMEOUT_SECONDS,
+        headers={'User-Agent': config.USER_AGENT}, timeout=TIMEOUT_SECONDS,
     )
     response.raise_for_status()
 

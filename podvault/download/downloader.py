@@ -136,7 +136,7 @@ def _get_external(url: str, **kwargs) -> requests.Response:
     """
     for _ in range(MAX_REDIRECTS + 1):
         _check_external(url)
-        response = requests.get(url, allow_redirects=False, **kwargs)
+        response = requests.get(url, allow_redirects=False, headers={'User-Agent': config.USER_AGENT}, **kwargs)
         if not response.is_redirect:
             return response
         location = response.headers.get('Location', '')
