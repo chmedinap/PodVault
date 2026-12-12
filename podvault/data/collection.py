@@ -134,7 +134,8 @@ def fetch_rss(rss_url: str) -> Tuple[Optional[bytes], Optional[str]]:
     try:
         logger.debug(f"Downloading RSS feed: {rss_url}")
         check_external(rss_url)
-        response = requests.get(rss_url, timeout=config.DOWNLOAD_TIMEOUT, hooks={'response': _check_redirect})
+        response = requests.get(rss_url, headers={'User-Agent': config.USER_AGENT}, timeout=config.DOWNLOAD_TIMEOUT,
+                                hooks={'response': _check_redirect})
         response.raise_for_status()
         content = response.content
         content_size = len(content)
@@ -274,7 +275,7 @@ def get_rss_from_apple_podcast(apple_url: str) -> str:
         itunes_api_url = f"https://itunes.apple.com/lookup?id={podcast_id}"
         
         try:
-            response = requests.get(itunes_api_url, timeout=config.DOWNLOAD_TIMEOUT)
+            response = requests.get(itunes_api_url, headers={'User-Agent': config.USER_AGENT}, timeout=config.DOWNLOAD_TIMEOUT)
             response.raise_for_status()
             
             data = response.json()
@@ -371,7 +372,7 @@ def get_apple_podcast_info(apple_url: str) -> Tuple[str, str]:
         # Use iTunes Search API to get RSS feed URL and title
         itunes_api_url = f"https://itunes.apple.com/lookup?id={podcast_id}"
         
-        response = requests.get(itunes_api_url, timeout=config.DOWNLOAD_TIMEOUT)
+        response = requests.get(itunes_api_url, headers={'User-Agent': config.USER_AGENT}, timeout=config.DOWNLOAD_TIMEOUT)
         response.raise_for_status()
         
         data = response.json()
@@ -415,7 +416,7 @@ def search_apple_podcasts(term: str, limit: int = 10) -> list:
     """
     response = requests.get('https://itunes.apple.com/search',
                             params={'media': 'podcast', 'entity': 'podcast', 'term': term, 'limit': limit},
-                            timeout=config.DOWNLOAD_TIMEOUT)
+                            headers={'User-Agent': config.USER_AGENT}, timeout=config.DOWNLOAD_TIMEOUT)
     response.raise_for_status()
     return response.json().get('results', [])
 

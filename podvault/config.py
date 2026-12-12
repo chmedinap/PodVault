@@ -50,6 +50,11 @@ WEB_PASSWORD = os.environ.get('PODVAULT_PASSWORD')
 # form submit must not make PodVault probe your network). Turn on for a feed on your NAS.
 ALLOW_PRIVATE_FEEDS = _env_bool('PODVAULT_ALLOW_PRIVATE_FEEDS', False)
 
+# Sent with every outbound request (feeds, audio, covers, Apple, notifications). Some hosts
+# block python-requests' default; PODVAULT_USER_AGENT replaces it for one that blocks this too.
+from podvault import __version__  # noqa: E402 (defined before podvault/__init__ imports config)
+USER_AGENT = _env_str('PODVAULT_USER_AGENT', '').strip() or f'PodVault/{__version__} (+https://podvault.dev)'
+
 # Public read-only demo (demo.podvault.dev): refuses every change, never starts the scheduler,
 # never contacts another server. Not for a real install, so it's not in the public docs.
 DEMO = _env_bool('PODVAULT_DEMO', False)
