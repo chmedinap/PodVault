@@ -2,6 +2,7 @@
 
 import html
 import re
+from urllib.parse import quote
 from pathlib import Path
 
 from fastapi.templating import Jinja2Templates
@@ -10,6 +11,7 @@ from markupsafe import Markup, escape
 
 from podvault import __version__, config
 from podvault.dates import format_published
+from podvault.services.local_feed import podcast_cover_path
 from podvault.web.auth import login_enabled
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
@@ -27,6 +29,13 @@ def cover_gradient(name: str) -> str:
         f"repeating-linear-gradient(135deg, "
         f"oklch(0.44 0.065 {hue}) 0 11px, oklch(0.31 0.055 {hue}) 11px 22px)"
     )
+
+
+def cover_src(name: str, remote_url=None) -> str:
+    """The archived `podcast_image.*` when it's on disk (the publisher may delete theirs), else the feed's URL."""
+    if podcast_cover_path(name) is not None:
+        return f"/podcasts/{quote(name)}/feed/cover"
+    return remote_url or ''
 
 
 def format_size(num_bytes) -> str:
@@ -85,6 +94,7 @@ def episode_number(value) -> str:
 
 templates.env.globals['app_version'] = __version__
 templates.env.globals['cover_gradient'] = cover_gradient
+templates.env.globals['cover_src'] = cover_src
 # Callables, not values: config is read per render so tests can monkeypatch it
 templates.env.globals['login_enabled'] = login_enabled
 templates.env.globals['demo'] = lambda: config.DEMO

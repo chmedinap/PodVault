@@ -35,6 +35,11 @@
   ::selection { background:rgba(91,141,239,0.35); color:var(--text); }
   input, textarea { caret-color:var(--accent); }
   ::placeholder { color:var(--dim); opacity:1; }
+  [hidden] { display:none !important; }
+  h1, h2 { margin:0; font:inherit; }  /* headings for structure; each sets its own look */
+  .skip-link { position:absolute; left:12px; top:-60px; z-index:50; background:var(--accent); color:#0a0c10; padding:8px 14px; border-radius:8px; font-weight:600; }
+  .skip-link:focus { top:12px; }
+  main:focus { outline:none; }
   .visually-hidden { position:absolute; width:1px; height:1px; margin:-1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
   a:hover { color:var(--accent-hover); }
   ::-webkit-scrollbar { width:10px; height:10px; }
@@ -285,11 +290,11 @@
   .ep-play { grid-area:play; } .ep-date { grid-area:date; } .ep-title { grid-area:title; min-width:0; }
   .ep-status { grid-area:status; } .ep-actions { grid-area:actions; display:flex; gap:6px; justify-content:flex-end; }
   .sched-grid {
-    display:grid; grid-template-columns:18px minmax(160px,1.4fr) minmax(220px,300px) 60px minmax(90px,110px) minmax(90px,110px);
-    grid-template-areas:"pick podcast interval auto last next"; gap:12px; padding:12px 16px; border-bottom:1px solid var(--border); align-items:center;
+    display:grid; grid-template-columns:18px minmax(160px,1.4fr) minmax(220px,300px) 60px minmax(90px,110px) minmax(90px,110px) 64px;
+    grid-template-areas:"pick podcast interval auto last next save"; gap:12px; padding:12px 16px; border-bottom:1px solid var(--border); align-items:center;
   }
   .sched-podcast { grid-area:podcast; } .sched-interval { grid-area:interval; } .sched-auto { grid-area:auto; }
-  .sched-last { grid-area:last; } .sched-next { grid-area:next; }
+  .sched-last { grid-area:last; } .sched-next { grid-area:next; } .sched-save { grid-area:save; }
   .sched-label { display:none; }
   .sched-pick { grid-area:pick; display:flex; padding:13px; margin:-13px; cursor:pointer; }  /* 44px target around the box */
   .sched-pick input { width:18px; height:18px; margin:0; accent-color:var(--accent); color-scheme:dark; cursor:pointer; }
@@ -321,9 +326,9 @@
 
     /* Player: one compact bar (cover, title, −15 ▶ +30) above a full-width seek line */
     .player-bar { flex-wrap:wrap; padding:8px 12px 10px; gap:6px 10px; }
-    .player-meta { flex:1; width:auto; gap:10px; }
+    .player-meta { flex:1; min-width:0; width:auto; gap:10px; }
     .player-cover { width:40px; height:40px; }
-    .player-info { max-width:none; }
+    .player-info { max-width:none; flex-shrink:1; }  /* the title ellipsizes instead of running under −15 */
     .player-center { display:contents; }
     .player-transport { gap:2px; }
     .player-transport .player-ctl { min-width:44px; justify-content:center; }
@@ -337,7 +342,7 @@
     .ep-actions button { min-width:44px; justify-content:center; }
 
     /* Schedule rows: podcast + auto on top, intervals, then last/next check */
-    .sched-grid { grid-template-columns:18px 1fr 1fr auto; grid-template-areas:"pick podcast podcast auto" "interval interval interval interval" "last last next next"; gap:10px 12px; }
+    .sched-grid { grid-template-columns:18px 1fr 1fr auto; grid-template-areas:"pick podcast podcast auto" "interval interval interval interval" "last last next save"; gap:10px 12px; }
     .sched-grid.sched-head { display:flex; flex-wrap:wrap; gap:0 16px; }
     .sched-head a { display:inline-flex; align-items:center; min-height:44px; }
     .sched-interval { flex-wrap:wrap; }
@@ -392,6 +397,7 @@
 </head>
 <body{% if demo() %} class="demo"{% endif %}>
 {% set current_nav = active_nav|default('') %}
+<a href="#main" class="skip-link">Skip to content</a>
 <div class="app-shell">
   <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
   <div class="sidebar" id="sidebar">
@@ -405,7 +411,7 @@
     <form class="sidebar-search" action="/search" method="get" role="search">
       <input type="search" name="q" placeholder="Search episodes" aria-label="Search podcasts and episodes" value="{{ query or '' }}">
     </form>
-    <div class="sidebar-nav">
+    <nav class="sidebar-nav" aria-label="Main">
       <a href="/" class="nav-item {{ 'nav-item-active' if current_nav == 'library' else '' }}">
         <span class="nav-glyph">▦</span><span class="nav-label">Library</span>
       </a>
@@ -424,7 +430,7 @@
       <a href="/settings" class="nav-item {{ 'nav-item-active' if current_nav == 'settings' else '' }}">
         <span class="nav-glyph">⚙</span><span class="nav-label">Settings</span>
       </a>
-    </div>
+    </nav>
     <div class="sidebar-spacer"></div>
     {% if login_enabled() %}
     <form class="sidebar-account" method="post" action="/logout">{{ csrf_field() }}
@@ -440,7 +446,7 @@
     <div class="topbar">
       <button type="button" class="sidebar-toggle" id="sidebar-toggle" aria-label="Menu" aria-expanded="false" aria-controls="sidebar">☰</button>
       <div class="topbar-titles">
-        <span class="topbar-title">{% block topbar_title %}PodVault{% endblock %}</span>
+        <h1 class="topbar-title">{% block topbar_title %}PodVault{% endblock %}</h1>
         <span class="topbar-subtitle"{{ self.live() }}>{% block topbar_subtitle %}{% endblock %}</span>
       </div>
       <div class="topbar-spacer"></div>
@@ -452,7 +458,7 @@
     </div>
 
     {# data-live: refreshed in place, "jobs" when a job moves on, "always" every 2 s while one is active #}
-    <div class="main-content"{% block live %}{% endblock %}>
+    <main id="main" tabindex="-1" class="main-content"{% block live %}{% endblock %}>
       {% if demo() %}
       <div class="card demo-banner" role="note">
         <strong>Read-only demo.</strong> Browse the library, search and play episodes. Adding podcasts,
@@ -461,7 +467,7 @@
       </div>
       {% endif %}
       {% block content %}{% endblock %}
-    </div>
+    </main>
   </div>
 </div>
 
@@ -597,10 +603,21 @@ function pfSavedPosition(podcast, episode) {
   try { return parseFloat(localStorage.getItem(pfPositionKey(podcast, episode))) || 0; } catch (e) { return 0; }
 }
 
-function pfPlayEpisode(podcast, episode, title) {
+// Every link reloads the page, so remember what is playing for this tab and bring the bar back on the next page
+const PF_NOW_KEY = 'podvault:now-playing';
+let pfNow = null;
+function pfSaveNow() {
+  try {
+    if (pfNow && !playerAudio.ended) sessionStorage.setItem(PF_NOW_KEY, JSON.stringify(Object.assign({}, pfNow, { playing: !playerAudio.paused })));
+    else sessionStorage.removeItem(PF_NOW_KEY);
+  } catch (e) { /* storage unavailable: the bar just doesn't come back */ }
+}
+
+function pfPlayEpisode(podcast, episode, title, podcastTitle, autoplay) {
   pfSavePosition();  // the episode being left
   pfCurrentPodcast = podcast;
   pfCurrentEpisodeId = episode;
+  pfNow = { podcast: podcast, episode: episode, title: title, podcastTitle: podcastTitle || podcast };
   const resumeAt = pfSavedPosition(podcast, episode);
   if (resumeAt) {
     playerAudio.addEventListener('loadedmetadata', function () {
@@ -612,10 +629,10 @@ function pfPlayEpisode(podcast, episode, title) {
   playerCover.style.display = '';
   playerCover.onerror = function () { playerCover.style.display = 'none'; };
   playerTitle.textContent = title;
-  playerPodcast.textContent = podcast;
+  playerPodcast.textContent = pfNow.podcastTitle;
   playerBar.style.display = 'flex';
   playerAudio.playbackRate = PF_SPEEDS[pfSpeedIndex];
-  playerAudio.play();
+  if (autoplay !== false) playerAudio.play().catch(function () { /* the browser blocked autoplay: the bar shows ▶ */ });
 }
 
 function pfPlayRelative(offset) {
@@ -624,13 +641,13 @@ function pfPlayRelative(offset) {
   if (idx === -1) return;
   const target = list[idx + offset];
   if (!target) return;
-  pfPlayEpisode(pfCurrentPodcast, target.id, target.title);
+  pfPlayEpisode(pfCurrentPodcast, target.id, target.title, pfNow && pfNow.podcastTitle);
 }
 
 document.addEventListener('click', function (event) {
   const button = event.target.closest('.play-button');
   if (!button) return;
-  pfPlayEpisode(button.dataset.podcast, button.dataset.episode, button.dataset.title);
+  pfPlayEpisode(button.dataset.podcast, button.dataset.episode, button.dataset.title, button.dataset.podcastTitle);
 });
 
 playerToggle.addEventListener('click', function () {
@@ -642,7 +659,13 @@ playerAudio.addEventListener('ended', pfSavePosition);
 playerAudio.addEventListener('timeupdate', function () {
   if (Date.now() - pfLastSaved > 5000) { pfLastSaved = Date.now(); pfSavePosition(); }
 });
-window.addEventListener('pagehide', pfSavePosition);  // leaving the page stops the player
+window.addEventListener('pagehide', function () { pfSavePosition(); pfSaveNow(); });  // leaving the page stops the player
+playerAudio.addEventListener('ended', pfSaveNow);
+(function () {
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem(PF_NOW_KEY) || 'null'); } catch (e) { /* nothing to restore */ }
+  if (saved && saved.podcast && saved.episode) pfPlayEpisode(saved.podcast, saved.episode, saved.title, saved.podcastTitle, !!saved.playing);
+})();
 {% if login_enabled() %}
 // <audio> doesn't expose the HTTP status, so on a load error ask a cheap endpoint whether the session is gone
 playerAudio.addEventListener('error', function () {

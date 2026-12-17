@@ -6,7 +6,7 @@
 <div style="max-width:900px;">
 
 <div class="card">
-  <div style="font-size:14px; font-weight:600;">Folder & filename naming</div>
+  <h2 style="font-size:14px; font-weight:600;">Folder & filename naming</h2>
   <p class="muted" style="margin-top:5px; line-height:1.55;">
     Applies to new downloads only. Validated against two sample episodes — one numbered, one not —
     so a template that fails on unnumbered episodes gets rejected here, not mid-download.
@@ -56,7 +56,7 @@
 </div>
 
 <div class="card">
-  <div style="font-size:14px; font-weight:600; margin-bottom:8px;">Notifications</div>
+  <h2 style="font-size:14px; font-weight:600; margin-bottom:8px;">Notifications</h2>
   {% if notifications_enabled %}
   <p class="muted" style="font-size:12.5px; margin-top:0;">
     On. PodVault notifies you when episodes are downloaded, a job fails, a feed moves, corrupt files are found or the disk runs low.
@@ -74,7 +74,7 @@
 </div>
 
 <div class="card">
-  <div style="font-size:14px; font-weight:600; margin-bottom:12px;">Job notice</div>
+  <h2 style="font-size:14px; font-weight:600; margin-bottom:12px;">Job notice</h2>
   <label class="row" style="gap:10px; flex-wrap:nowrap; cursor:pointer;">
     <span class="toggle"><input type="checkbox" id="job-notice" checked><span class="toggle-track"></span></span>
     <span class="muted" style="font-size:12.5px;">Show a floating notice on every page while something is downloading or syncing. Saved in this browser only.</span>
@@ -82,7 +82,7 @@
 </div>
 
 <div class="card">
-  <div style="font-size:14px; font-weight:600; margin-bottom:12px;">Environment</div>
+  <h2 style="font-size:14px; font-weight:600; margin-bottom:12px;">Environment</h2>
   <table>
     <tbody>
       {% for e in env_rows %}
