@@ -172,8 +172,9 @@
   {% for p in visible_podcasts %}
   <a href="/podcasts/{{ p.name }}" style="display:flex; flex-direction:column; gap:10px; color:inherit;">
     <div class="cover-placeholder" style="position:relative; aspect-ratio:1/1; background:{{ cover_gradient(p.name) }}; padding:10px; align-items:flex-end;">
-      {% if p.podcast_image_url %}
-      <img src="{{ p.podcast_image_url }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:11px;" data-hide-broken>
+      {% set cover = cover_src(p.name, p.podcast_image_url) %}
+      {% if cover %}
+      <img src="{{ cover }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:11px;" data-hide-broken>
       {% else %}
       cover art
       {% endif %}

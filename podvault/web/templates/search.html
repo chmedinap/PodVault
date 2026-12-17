@@ -12,12 +12,12 @@
 
 {% if podcasts %}
 <div class="card">
-  <div style="font-size:14px; font-weight:600; margin-bottom:10px;">Podcasts</div>
+  <h2 style="font-size:14px; font-weight:600; margin-bottom:10px;">Podcasts</h2>
   <div>
     {% for p in podcasts %}
     <a href="/podcasts/{{ p.name }}" class="row" style="gap:12px; padding:8px 0; border-top:1px solid var(--border); color:inherit;">
       <span class="cover-placeholder" style="position:relative; overflow:hidden; width:36px; height:36px; flex-shrink:0; border-radius:8px; background:{{ cover_gradient(p.name) }};">
-        {% if p.podcast_image_url %}<img src="{{ p.podcast_image_url }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" data-hide-broken>{% endif %}
+        {% set cover = cover_src(p.name, p.podcast_image_url) %}{% if cover %}<img src="{{ cover }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" data-hide-broken>{% endif %}
       </span>
       <span style="flex:1; min-width:0; font-weight:600; color:var(--accent);">{{ p.display_name or p.name }}</span>
       <span class="muted mono" style="font-size:12px;">{{ p.total_episodes or 0 }} episodes</span>
@@ -29,7 +29,7 @@
 
 <div class="card">
   <div class="row between" style="margin-bottom:6px;">
-    <div style="font-size:14px; font-weight:600;">Episodes</div>
+    <h2 style="font-size:14px; font-weight:600;">Episodes</h2>
     <span class="muted mono" style="font-size:12px;">{{ result.hits|length }}{% if result.truncated %}+ (showing the newest {{ result.hits|length }}){% endif %}</span>
   </div>
   {% if not result.hits %}

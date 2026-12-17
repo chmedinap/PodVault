@@ -57,7 +57,7 @@
       </label>
       <a href="/podcasts/{{ s.podcast_name }}" class="sched-podcast" style="display:flex; align-items:center; gap:11px; min-width:0; color:inherit;">
         <div class="cover-placeholder" style="position:relative; overflow:hidden; width:34px; height:34px; flex-shrink:0; border-radius:8px; background:{{ cover_gradient(s.podcast_name) }};">
-          {% if s.podcast_image_url %}<img src="{{ s.podcast_image_url }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" data-hide-broken>{% endif %}
+          {% set cover = cover_src(s.podcast_name, s.podcast_image_url) %}{% if cover %}<img src="{{ cover }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" data-hide-broken>{% endif %}
         </div>
         <div style="min-width:0;">
           <div style="font-size:13px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ s.display_name or s.podcast_name }}</div>
@@ -79,6 +79,7 @@
       </div>
       <div class="mono sched-last" style="font-size:12px; color:var(--muted);"><span class="sched-label">Last </span>{{ row.last_checked_label }}</div>
       <div class="mono sched-next" style="font-size:12px; color:{{ 'var(--muted)' if s.interval_hours else 'var(--faint)' }};"><span class="sched-label">Next </span>{{ row.next_check_label }}</div>
+      <button type="submit" class="btn-sm sched-save" hidden aria-label="Save {{ s.display_name or s.podcast_name }}">Save</button>
     </div>
   </form>
   {% endfor %}
@@ -86,10 +87,12 @@
 {% endif %}
 
 <script nonce="{{ csp_nonce() }}">
+// Save appears once a row differs from what is stored: no submit on change, arrow keys move through the pills freely
 document.querySelectorAll('.schedule-row-form').forEach(function (form) {
-  form.querySelectorAll('[name=interval_hours], [name=auto_download]').forEach(function (input) {
-    input.addEventListener('change', function () { form.submit(); });
-  });
+  const save = form.querySelector('.sched-save');
+  const state = function () { return Array.from(form.querySelectorAll('input[type=radio], input[name=auto_download]')).map(function (i) { return i.checked; }).join(); };
+  const stored = state();
+  form.addEventListener('change', function () { save.hidden = state() === stored; });
 });
 
 // Several at once: the bar above the table applies a setting to every ticked podcast

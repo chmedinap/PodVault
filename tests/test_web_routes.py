@@ -1121,3 +1121,42 @@ def test_bulk_schedule_changes_only_what_was_chosen_on_the_selected_podcasts(iso
     assert apply(podcast=['a_show', 'b_show'], interval_hours='6') == (True, {'a': (6, True), 'b': (6, False), 'c': (3, True)})
     assert apply(podcast=['b_show', 'c_show'], auto_download='false') == (True, {'a': (6, True), 'b': (6, False), 'c': (3, False)})
     assert apply(podcast=['a_show'], interval_hours='0') == (True, {'a': (None, True), 'b': (6, False), 'c': (3, False)})
+
+
+def test_every_page_has_one_h1_a_main_landmark_and_a_skip_link(isolated_env, feed_df_factory):
+    with patch('podvault.services.feeds.collect_data', return_value=feed_df_factory()):
+        services.add_feed('https://example.com/test_podcast.xml')
+    client = TestClient(app)
+    for path in ('/', '/podcasts/test_podcast', '/queue', '/schedule', '/activity', '/storage', '/settings', '/search?q=x'):
+        html = client.get(path).text
+        assert html.count('<h1') == 1, path
+        assert '<main id="main"' in html and '<nav class="sidebar-nav" aria-label="Main">' in html, path
+        assert '<a href="#main" class="skip-link">' in html, path
+
+
+def test_schedule_rows_save_with_a_button_not_on_every_change(isolated_env, feed_df_factory):
+    # Submitting on `change` saved every pill the arrow keys passed through (WCAG 3.2.2)
+    with patch('podvault.services.feeds.collect_data', return_value=feed_df_factory()):
+        services.add_feed('https://example.com/test_podcast.xml')
+    html = TestClient(app).get('/schedule').text
+    assert 'class="btn-sm sched-save" hidden' in html
+    assert 'form.submit()' not in html
+
+
+def test_covers_come_from_the_archive_once_downloaded(isolated_env, feed_df_factory):
+    df = feed_df_factory()
+    df.attrs['podcast_image_url'] = 'https://cdn.example.com/art.jpg'
+    with patch('podvault.services.feeds.collect_data', return_value=df):
+        services.add_feed('https://example.com/test_podcast.xml')
+    client = TestClient(app)
+    pages = ('/', '/podcasts/test_podcast', '/schedule', '/search?q=test')
+    for path in pages:
+        assert 'https://cdn.example.com/art.jpg' in client.get(path).text, path
+
+    folder = isolated_env / 'downloads' / 'test_podcast'
+    folder.mkdir(parents=True)
+    (folder / 'podcast_image.jpg').write_bytes(b'\xff\xd8\xff')
+    for path in pages:
+        html = client.get(path).text
+        assert 'https://cdn.example.com/art.jpg' not in html and 'src="/podcasts/test_podcast/feed/cover"' in html, path
+    assert client.get('/podcasts/test_podcast/feed/cover').status_code == 200

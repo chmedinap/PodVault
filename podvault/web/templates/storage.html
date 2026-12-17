@@ -8,7 +8,7 @@
 <div class="card">
   <div class="row between" style="margin-bottom:14px; flex-wrap:wrap; gap:10px;">
     <div class="row" style="gap:12px;">
-      <div style="font-size:15px; font-weight:600;">Volume</div>
+      <h2 style="font-size:15px; font-weight:600;">Volume</h2>
       <div class="mono muted" style="font-size:12px;">{{ downloads_folder }} · {{ disk_usage.total_bytes|filesize if disk_usage.total_bytes else '—' }}</div>
     </div>
     <div class="row" style="gap:8px;">
@@ -41,7 +41,7 @@
 
 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:16px;">
   <div class="card" style="margin-bottom:0;">
-    <div style="font-size:12.5px; font-weight:600; margin-bottom:12px;">Largest podcasts</div>
+    <h2 style="font-size:12.5px; font-weight:600; margin-bottom:12px;">Largest podcasts</h2>
     {% if not largest_podcasts %}
     <p class="muted" style="margin:0;">No podcasts yet.</p>
     {% else %}
@@ -62,7 +62,7 @@
   </div>
 
   <div class="card" style="margin-bottom:0;">
-    <div style="font-size:12.5px; font-weight:600; margin-bottom:12px;">Health</div>
+    <h2 style="font-size:12.5px; font-weight:600; margin-bottom:12px;">Health</h2>
     <div style="display:flex; flex-direction:column; gap:9px;">
 
       {# State colors only when there's something to see (DESIGN.md: The State Is Sacred) #}

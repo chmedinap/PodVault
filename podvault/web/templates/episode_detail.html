@@ -9,12 +9,13 @@
 
 <div class="row" style="align-items:flex-start; gap:22px; flex-wrap:wrap; margin-bottom:22px;">
   <div class="cover-placeholder" style="width:148px; height:148px; flex-shrink:0; position:relative; overflow:hidden; background:{{ cover_gradient(podcast_name) }};">
-    {% if podcast_info and podcast_info.podcast_image_url %}
-    <img src="{{ podcast_info.podcast_image_url }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" data-hide-broken>
+    {% set cover = cover_src(podcast_name, podcast_info.podcast_image_url if podcast_info else None) %}
+    {% if cover %}
+    <img src="{{ cover }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" data-hide-broken>
     {% endif %}
     {% if episode.status == 'downloaded' %}
     <img src="/podcasts/{{ podcast_name }}/episodes/{{ episode.episode_id|urlencode }}/cover" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" data-hide-broken>
-    {% elif not (podcast_info and podcast_info.podcast_image_url) %}
+    {% elif not cover %}
     episode art
     {% endif %}
   </div>
@@ -28,12 +29,12 @@
       {% else %}<span class="chip chip-purple"><span class="chip-dot"></span>removed from feed · local only</span>{% endif %}
       {% if episode.checksum_status == 'corrupt' %}<span class="chip chip-err"><span class="chip-dot"></span>checksum mismatch</span>{% endif %}
     </div>
-    <div style="font-size:24px; font-weight:700; letter-spacing:-0.02em; line-height:1.25;">{{ episode.display_title }}</div>
+    <h2 style="font-size:24px; font-weight:700; letter-spacing:-0.02em; line-height:1.25;">{{ episode.display_title }}</h2>
     {% if episode.summary %}<div class="muted" style="font-size:13.5px; line-height:1.6; max-width:620px; white-space:pre-line; overflow-wrap:anywhere;">{{ episode.summary | plain_text }}</div>{% endif %}
     <div class="row" style="gap:8px;">
       {% if episode.status == 'downloaded' %}
       <button type="button" class="play-button"
-              data-podcast="{{ podcast_name }}" data-episode="{{ episode.episode_id }}"
+              data-podcast="{{ podcast_name }}" data-episode="{{ episode.episode_id }}" data-podcast-title="{{ podcast_label }}"
               data-title="{{ episode.display_title }}">▶ Play</button>
       <button type="button" class="secondary" id="copy-path-btn" data-path="{{ episode.saved_path or '' }}">Copy path</button>
       {% endif %}
@@ -52,7 +53,7 @@
 
 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:16px; margin-bottom:16px;">
   <div class="card" style="margin-bottom:0;">
-    <div style="font-size:12.5px; font-weight:600; margin-bottom:12px;">Custom name</div>
+    <h2 style="font-size:12.5px; font-weight:600; margin-bottom:12px;">Custom name</h2>
     <p class="muted" style="font-size:12px; line-height:1.5; margin-top:0;">
       Overrides the feed title in the folder, the filename, and the <code>TIT2</code> ID3 tag. Survives the feed being re-synced.
     </p>
@@ -65,7 +66,7 @@
 
   {% if extras %}
   <div class="card" style="margin-bottom:0;">
-    <div style="font-size:12.5px; font-weight:600; margin-bottom:12px;">Transcripts &amp; chapters</div>
+    <h2 style="font-size:12.5px; font-weight:600; margin-bottom:12px;">Transcripts &amp; chapters</h2>
     <ul style="margin:0; padding-left:18px; font-size:12.5px; line-height:1.8;">
       {% for x in extras %}
       <li><a href="/podcasts/{{ podcast_name }}/feed/extra?id={{ episode.episode_id|urlencode }}&amp;file={{ x.suffix|urlencode }}" target="_blank" rel="noopener">
@@ -77,7 +78,7 @@
   {% endif %}
 
   <div class="card" style="margin-bottom:0;">
-    <div style="font-size:12.5px; font-weight:600; margin-bottom:12px;">Metadata</div>
+    <h2 style="font-size:12.5px; font-weight:600; margin-bottom:12px;">Metadata</h2>
     <table>
       <tbody>
         <tr><td class="muted">Published</td><td class="mono">{{ episode.published or '—' }}</td></tr>
@@ -102,7 +103,7 @@
 </div>
 
 <div class="card">
-  <div style="font-size:12.5px; font-weight:600; margin-bottom:10px;">Files on disk</div>
+  <h2 style="font-size:12.5px; font-weight:600; margin-bottom:10px;">Files on disk</h2>
   {% if episode.files %}
   <div class="mono" style="display:flex; flex-direction:column; gap:6px; font-size:12px;">
     {% for f in episode.files %}

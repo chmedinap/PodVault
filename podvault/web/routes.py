@@ -35,7 +35,7 @@ from podvault.services import local_feed, notify, opml
 from podvault.services.scheduling import INTERVAL_CHOICES_HOURS
 from podvault.web import auth
 from podvault.web.auth import feed_token
-from podvault.web.templating import format_duration, format_size, templates
+from podvault.web.templating import cover_src, format_duration, format_size, templates
 
 router = APIRouter()
 
@@ -546,7 +546,7 @@ def queue_page(request: Request):
             'up_next': up_next_rows,
             'up_next_total_size': format_size(avg_size * len(up_next)) if avg_size else None,
             'is_paused': get_job_runner().is_paused(job['id']),
-            'cover_url': podcast_info.podcast_image_url if podcast_info else None,
+            'cover_url': cover_src(job['podcast_name'], podcast_info.podcast_image_url if podcast_info else None) if job['podcast_name'] else None,
         })
 
     today = datetime.now(timezone.utc).date().isoformat()
