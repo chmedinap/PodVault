@@ -87,12 +87,14 @@
 {% endif %}
 
 <script nonce="{{ csp_nonce() }}">
-// Save appears once a row differs from what is stored: no submit on change, arrow keys move through the pills freely
+// Save appears once a row differs from what is stored: no submit on change, arrow keys move through the pills freely.
+// What is stored is the HTML's `checked` (defaultChecked): the browser may restore unsaved choices on Back.
 document.querySelectorAll('.schedule-row-form').forEach(function (form) {
   const save = form.querySelector('.sched-save');
-  const state = function () { return Array.from(form.querySelectorAll('input[type=radio], input[name=auto_download]')).map(function (i) { return i.checked; }).join(); };
-  const stored = state();
-  form.addEventListener('change', function () { save.hidden = state() === stored; });
+  const inputs = Array.from(form.querySelectorAll('input[type=radio], input[name=auto_download]'));
+  const update = function () { save.hidden = inputs.every(function (i) { return i.checked === i.defaultChecked; }); };
+  form.addEventListener('change', update);
+  window.addEventListener('pageshow', update);
 });
 
 // Several at once: the bar above the table applies a setting to every ticked podcast
