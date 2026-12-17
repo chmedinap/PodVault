@@ -73,3 +73,9 @@ def test_feed_url_with_line_breaks_or_control_chars_is_rejected(url):
 
 def test_feed_url_surrounding_whitespace_is_still_accepted():
     assert validate_feed_url('  https://a.com/feed.xml\n')[0] is True
+
+
+def test_validate_podcast_name_rejects_only_periods():
+    for name in ('.', '..', '...'):
+        assert validate_podcast_name(name)[0] is False, name
+    assert validate_podcast_name('v1.0 show')[0] is True

@@ -55,6 +55,8 @@ class FeedUrls:
 
 def podcast_cover_path(podcast_name: str) -> Optional[Path]:
     """The locally downloaded `podcast_image.*` for a podcast, if any."""
+    if not validate_podcast_name(podcast_name)[0]:  # the name comes from the URL in /podcasts/{name}/feed/cover
+        return None
     folder = Path(config.DOWNLOADS_FOLDER) / podcast_name
     if not folder.is_dir():
         return None
