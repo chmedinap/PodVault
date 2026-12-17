@@ -8,7 +8,7 @@ anyio==4.16.0
 certifi==2026.11.20
 charset-normalizer==3.5.3
 click==8.5.1
-fastapi==0.168.0
+fastapi==0.168.1
 feedparser==6.0.14
 feedparser-sgmllib==2.1.0
 h11==0.16.0
@@ -26,9 +26,9 @@ python-dateutil==4.0.0
 python-multipart==0.0.34
 requests==2.34.2
 starlette==1.10.0
-tqdm==4.70.1
+tqdm==4.70.2
 typing-inspection==0.4.5
 typing_extensions==4.16.0
 tzdata==2026.6
-urllib3==2.8.0
-uvicorn==0.56.0
+urllib3==2.8.1
+uvicorn==0.58.0
