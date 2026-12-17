@@ -184,6 +184,10 @@ def validate_podcast_name(name: str) -> Tuple[bool, Optional[str]]:
     # Check for only whitespace
     if not name.strip():
         return False, "Podcast name cannot be whitespace only"
+
+    # "." and ".." name the folder itself or its parent once joined to a path
+    if not name.strip('.'):
+        return False, "Podcast name cannot be only periods"
     
     # Check for allowed characters (alphanumeric, underscore, hyphen, space, period)
     # This is more restrictive than what normalize() might produce, but safer

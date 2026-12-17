@@ -174,7 +174,7 @@
     <div class="cover-placeholder" style="position:relative; aspect-ratio:1/1; background:{{ cover_gradient(p.name) }}; padding:10px; align-items:flex-end;">
       {% set cover = cover_src(p.name, p.podcast_image_url) %}
       {% if cover %}
-      <img src="{{ cover }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:11px;" data-hide-broken>
+      <img src="{{ cover }}" alt="" loading="lazy" decoding="async" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:11px;" data-hide-broken>
       {% else %}
       cover art
       {% endif %}

@@ -661,6 +661,8 @@ playerAudio.addEventListener('timeupdate', function () {
 });
 window.addEventListener('pagehide', function () { pfSavePosition(); pfSaveNow(); });  // leaving the page stops the player
 playerAudio.addEventListener('ended', pfSaveNow);
+// An episode that can't load (removed, gone from disk) isn't carried to the next page
+playerAudio.addEventListener('error', function () { pfNow = null; pfSaveNow(); });
 (function () {
   let saved = null;
   try { saved = JSON.parse(sessionStorage.getItem(PF_NOW_KEY) || 'null'); } catch (e) { /* nothing to restore */ }

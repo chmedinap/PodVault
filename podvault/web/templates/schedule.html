@@ -57,7 +57,7 @@
       </label>
       <a href="/podcasts/{{ s.podcast_name }}" class="sched-podcast" style="display:flex; align-items:center; gap:11px; min-width:0; color:inherit;">
         <div class="cover-placeholder" style="position:relative; overflow:hidden; width:34px; height:34px; flex-shrink:0; border-radius:8px; background:{{ cover_gradient(s.podcast_name) }};">
-          {% set cover = cover_src(s.podcast_name, s.podcast_image_url) %}{% if cover %}<img src="{{ cover }}" alt="" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" data-hide-broken>{% endif %}
+          {% set cover = cover_src(s.podcast_name, s.podcast_image_url) %}{% if cover %}<img src="{{ cover }}" alt="" loading="lazy" decoding="async" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;" data-hide-broken>{% endif %}
         </div>
         <div style="min-width:0;">
           <div style="font-size:13px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ s.display_name or s.podcast_name }}</div>
@@ -87,12 +87,14 @@
 {% endif %}
 
 <script nonce="{{ csp_nonce() }}">
-// Save appears once a row differs from what is stored: no submit on change, arrow keys move through the pills freely
+// Save appears once a row differs from what is stored: no submit on change, arrow keys move through the pills freely.
+// What is stored is the HTML's `checked` (defaultChecked): the browser may restore unsaved choices on Back.
 document.querySelectorAll('.schedule-row-form').forEach(function (form) {
   const save = form.querySelector('.sched-save');
-  const state = function () { return Array.from(form.querySelectorAll('input[type=radio], input[name=auto_download]')).map(function (i) { return i.checked; }).join(); };
-  const stored = state();
-  form.addEventListener('change', function () { save.hidden = state() === stored; });
+  const inputs = Array.from(form.querySelectorAll('input[type=radio], input[name=auto_download]'));
+  const update = function () { save.hidden = inputs.every(function (i) { return i.checked === i.defaultChecked; }); };
+  form.addEventListener('change', update);
+  window.addEventListener('pageshow', update);
 });
 
 // Several at once: the bar above the table applies a setting to every ticked podcast
