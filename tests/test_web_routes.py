@@ -1160,6 +1160,9 @@ def test_covers_come_from_the_archive_once_downloaded(isolated_env, feed_df_fact
         html = client.get(path).text
         assert 'https://cdn.example.com/art.jpg' not in html and 'src="/podcasts/test_podcast/feed/cover"' in html, path
     assert client.get('/podcasts/test_podcast/feed/cover').status_code == 200
+    # Covers are often 3000 px: list pages load them lazily (60 podcasts: 41.5 MB -> 13.8 MB on first load)
+    for path in ('/', '/schedule', '/search?q=test'):
+        assert 'src="/podcasts/test_podcast/feed/cover" alt="" loading="lazy"' in client.get(path).text, path
 
 
 def test_cover_route_stays_inside_the_downloads_folder(isolated_env):
